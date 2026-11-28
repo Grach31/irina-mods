@@ -50,7 +50,7 @@ jobs:
               'https://www.gate31.ru/product/sumka-polumesyats-dublin',
               'https://www.gate31.ru/product/sharf-iz-shersti-928f6c',
           ]
-          approved=set('sela.ru limestore.com loverepublic.ru befree.ru studio-29.ru allweneed.ru idol.ru tvoe.ru toptop.ru emkashop.ru charuel.ru brusnikabrand.com elis.ru gate31.ru cocos-moscow.ru 1811stores.com ushatava.ru laroom.ru sodamoda.ru belleyou.ru monochrome.ru grigri.ru ru.krakatauwear.com shuclothes.com novayawear.com rxbshoes.com askent.ru arnypraht.com jewelry-in-august.com saharokstore.ru qariqris.com alenaakhmadullina.ru tegin.com vassatrend.ru rubancouture.com 2moodstore.com'.split())
+          approved=set('sela.ru limestore.com loverepublic.ru befree.ru studio-29.ru allweneed.ru idol.ru tvoe.ru toptop.ru emkashop.ru charuel.ru brusnikabrand.com elis.ru gate31.ru cocos-moscow.ru 1811stores.com ushatava.ru laroom.ru sodamoda.ru belleyou.ru monochrome.ru grigri.ru ru.krakatauwear.com shuclothes.com novayawear.com rxbshoes.com askent.ru arnypraht.com jewelry-in-august.com saharokstore.ru qariqris.com alenaakhmadullina.ru tegin.com vassatrend.ru rubancouture.com 2moodstore.com zarina.ru'.split())
           pages=[u for u in dict.fromkeys(pages) if urllib.parse.urlparse(u).scheme=='https' and (urllib.parse.urlparse(u).hostname or '').removeprefix('www.') in approved][:30]
           Path('evidence').mkdir(exist_ok=True)
           def probe(pair):

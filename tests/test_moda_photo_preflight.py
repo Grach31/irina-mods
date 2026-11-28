@@ -32,6 +32,30 @@ class LocalHTTP(Downloader):
         return build_opener(ProxyHandler({}), CheckedRedirect(check))
 
 
+class ApprovedBrands(unittest.TestCase):
+    def test_zarina_is_approved_and_unknown_brands_stay_refused(self):
+        from moda_photo_preflight import BRANDS, public_host, verify_item
+
+        self.assertIn(public_host("https://zarina.ru/catalog/product/ZR2611082507-63/"), BRANDS)
+        self.assertIn(public_host("https://www.zarina.ru/catalog/product/ZR2611082507-63/"), BRANDS)
+
+        class NoNetwork(Downloader):
+            def get(self, *args, **kwargs):
+                raise AssertionError("refused brands must not be fetched")
+
+        result, photo = verify_item({"key": "x", "product_url": "https://example.ru/product/1"}, NoNetwork(), BRANDS)
+        self.assertIsNone(photo)
+        self.assertEqual(result["status"], "replace_product")
+        self.assertEqual(result["failures"][0]["code"], "brand_not_allowed")
+
+    def test_diagnostic_workflow_lists_the_same_brands(self):
+        from moda_photo_preflight import BRANDS
+
+        workflow = (Path(__file__).resolve().parents[1] / ".github/workflows/moda-image-diagnostic.yml").read_text()
+        listed = workflow.split("approved=set('", 1)[1].split("'", 1)[0].split()
+        self.assertEqual(set(listed), BRANDS)
+
+
 class ModaPhotoIntegration(unittest.TestCase):
     def setUp(self):
         raw = io.BytesIO()
