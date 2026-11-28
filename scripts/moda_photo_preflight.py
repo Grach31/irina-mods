@@ -25,7 +25,7 @@ elis.ru gate31.ru cocos-moscow.ru 1811stores.com ushatava.ru laroom.ru
 sodamoda.ru belleyou.ru monochrome.ru grigri.ru ru.krakatauwear.com
 shuclothes.com novayawear.com rxbshoes.com askent.ru arnypraht.com
 jewelry-in-august.com saharokstore.ru qariqris.com alenaakhmadullina.ru
-tegin.com vassatrend.ru rubancouture.com 2moodstore.com""".split())
+tegin.com vassatrend.ru rubancouture.com 2moodstore.com zarina.ru""".split())
 MAX_PHOTO = 12_000_000
 MAX_PAGE = 4_000_000
 MAX_PIXELS = 35_000_000
