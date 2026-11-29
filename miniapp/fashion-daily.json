@@ -1,10 +1,128 @@
 {
-  "edition_date": "2026-11-23",
-  "updated_at": "2026-11-23T06:37:44.118Z",
+  "edition_date": "2026-11-29",
+  "updated_at": "2026-11-29T06:02:53.041Z",
   "language": "ru",
-  "edition_title": "Fashion Daily · неделя 16–22 ноября",
-  "editor_note": "Воскресный выпуск за 16–22 ноября, подготовленный 23 ноября после пропущенного запуска. Даты событий и публикаций сохранены.",
+  "edition_title": "Fashion Daily · неделя 23–29 ноября",
+  "editor_note": "Две проверенные новости России и мира за неделю. Даты событий и публикаций указаны отдельно; фото — внешние превью издателей.",
   "items": [
+    {
+      "added_at": "2026-11-29",
+      "priority": "normal",
+      "image": null,
+      "image_rights": "publisher_preview_hotlink",
+      "id": "20261129-gatwa-fashion-awards",
+      "title": "Чути Гатва станет ведущим The Fashion Awards 2026",
+      "date": "2026-11-26",
+      "published_at": "2026-11-26",
+      "event_date": "2026-11-30",
+      "region": "world",
+      "category": "Индустрия",
+      "brand": "The Fashion Awards",
+      "source": "British Fashion Council",
+      "url": "https://www.britishfashioncouncil.co.uk/BFCNEWS/5115/NCUTI-GATWA-TO-HOST-THE-FASHION-AWARDS-2026",
+      "summary": "Британский совет моды объявил ведущего церемонии 26 ноября. Вручение наград запланировано на 30 ноября в лондонском Royal Albert Hall.",
+      "article_sections": [
+        {
+          "heading": "Что объявили",
+          "paragraphs": [
+            "The Fashion Awards 2026 проведёт актёр Чути Гатва. British Fashion Council подтвердил его участие 26 ноября; FashionUnited сообщил об этом на следующий день. На дату выпуска церемония ещё не состоялась."
+          ]
+        },
+        {
+          "heading": "Почему выбор связан с модой",
+          "paragraphs": [
+            "Организаторы отметили его интерес к выразительному мужскому костюму и поддержку независимых дизайнеров, в том числе Bianca Saunders, Grace Wales Bonner и Priya Ahluwalia. Гатва известен ролями в «Половом воспитании», «Барби» и «Докторе Кто»."
+          ]
+        },
+        {
+          "heading": "Когда следить",
+          "paragraphs": [
+            "Церемония пройдёт 30 ноября в Royal Albert Hall. Премия также собирает средства для BFC Foundation, поддерживающего дизайнеров на разных этапах карьеры. Назначение ведущего не является объявлением победителей; их результаты в этой карточке не предсказываются."
+          ]
+        }
+      ],
+      "why": "Ориентир для тех, кто следит за британской модой и завтрашней церемонией.",
+      "telegram_text": "Чути Гатва станет ведущим The Fashion Awards 2026. British Fashion Council объявил об этом 26 ноября. Церемония состоится 30 ноября в Royal Albert Hall в Лондоне и поддержит благотворительный фонд BFC Foundation.",
+      "image_url": "https://r.fashionunited.com/NAO_-yf4ete3T_OaWIRQAa2XYBhvHzAcL7MTQ5hv278/resize:fill-down:694:463:0/gravity:ce/aHR0cHM6Ly9mYXNoaW9udW5pdGVkLmNvbS9pbWcvdXBsb2FkLzIwMjYvMTEvMjcvbG93LXJlcy16Z3Z2enltcC0yMDI2LTExLTI3Lmp4bA",
+      "image_alt": "Портрет Чути Гатвы в чёрном жакете из анонса The Fashion Awards; не фото церемонии 30 ноября",
+      "image_source": "FashionUnited",
+      "image_credit": "The Fashion Awards / FashionUnited",
+      "image_source_url": "https://fashionunited.uk/news/culture/ncuti-gatwa-to-host-the-fashion-awards-2026/2026112791601",
+      "image_fallbacks": [
+        {
+          "url": "https://www.britishfashioncouncil.co.uk/uploads/files/1//Screenshot-2026-11-25-at-18.07.24.png?w=2000",
+          "alt": "Портрет Чути Гатвы на официальной странице British Fashion Council",
+          "credit": "British Fashion Council / The Fashion Awards",
+          "source_url": "https://www.britishfashioncouncil.co.uk/BFCNEWS/5115/NCUTI-GATWA-TO-HOST-THE-FASHION-AWARDS-2026",
+          "rights": "publisher_preview_hotlink"
+        }
+      ],
+      "sources": [
+        {
+          "title": "British Fashion Council — анонс ведущего",
+          "url": "https://www.britishfashioncouncil.co.uk/BFCNEWS/5115/NCUTI-GATWA-TO-HOST-THE-FASHION-AWARDS-2026",
+          "date": "2026-11-26"
+        },
+        {
+          "title": "FashionUnited — Ncuti Gatwa to host the Fashion Awards 2026",
+          "url": "https://fashionunited.uk/news/culture/ncuti-gatwa-to-host-the-fashion-awards-2026/2026112791601",
+          "date": "2026-11-27"
+        }
+      ]
+    },
+    {
+      "added_at": "2026-11-29",
+      "priority": "normal",
+      "image": null,
+      "image_rights": "publisher_preview_hotlink",
+      "id": "ru-20261129-rasario-moya-mishel",
+      "title": "Rasario рассказал о сценическом образе для «Моей Мишель»",
+      "date": "2026-11-24",
+      "published_at": "2026-11-24T21:48:00+03:00",
+      "event_date": "2026-11-22",
+      "region": "ru",
+      "category": "Дома моды",
+      "brand": "Rasario",
+      "source": "The Blueprint",
+      "url": "https://theblueprint.ru/news/43206",
+      "summary": "Для выступления Татьяны Ткачук в московском Tau бренд создал костюм с окрашенными страусиными перьями. Подробности работы Rasario раскрыл 24 ноября.",
+      "article_sections": [
+        {
+          "heading": "Для какого события",
+          "paragraphs": [
+            "Таня «Моя Мишель» выступила в московском клубе Tau 22 ноября в образе Rasario. The Blueprint 24 ноября опубликовал рассказ бренда о работе над костюмом вместе со стилистами Вовой Кравченко и Кириллом Павловым."
+          ]
+        },
+        {
+          "heading": "Из чего сложился образ",
+          "paragraphs": [
+            "Основой стали мини-платье из телесной сетки с открытой спиной и алые сатиновые шорты. Серо-лиловые страусиные перья добавили объём и движение; отправной точкой авторы назвали эстетику Боттичелли."
+          ]
+        },
+        {
+          "heading": "Ручная работа",
+          "paragraphs": [
+            "По словам команды Rasario, окрашивание перьев и декорирование заняли больше двух суток. Это заявленная брендом деталь производства, а не независимый замер. Сценический костюм показывает, как фактура работает в движении; он не доказывает массовую популярность перьев в повседневном гардеробе."
+          ]
+        }
+      ],
+      "why": "Конкретный пример сотрудничества российского дома со сценическими стилистами и ручной работы с фактурой.",
+      "telegram_text": "Rasario раскрыл детали образа Тани «Моя Мишель» для концерта в Tau 22 ноября: телесная сетка, алый сатин и серо-лиловые страусиные перья. По словам бренда, окрашивание и декорирование заняли больше двух суток. Рассказ опубликован 24 ноября.",
+      "image_url": "https://theblueprint.ru/upload/43206/vms2/b7b5bbb971114cf33271bd6c155b25c6.webp",
+      "image_alt": "Татьяна Ткачук в серо-лиловом костюме с перьями Rasario на опубликованном промокадре",
+      "image_source": "The Blueprint",
+      "image_credit": "Rasario / The Blueprint",
+      "image_source_url": "https://theblueprint.ru/news/43206",
+      "image_fallbacks": [
+        {
+          "url": "https://theblueprint.ru/upload/43206/vms2/55c07ba73ea691ea462396303f63edb1.webp",
+          "alt": "Полный образ Rasario с объёмными серо-лиловыми перьями и чёрными туфлями",
+          "credit": "Rasario / The Blueprint",
+          "source_url": "https://theblueprint.ru/news/43206",
+          "rights": "publisher_preview_hotlink"
+        }
+      ]
+    },
     {
       "id": "ru-20261123-loginova-orientmuseum",
       "title": "LOGINOVA и Музей Востока представили «Сказку Востока»",
