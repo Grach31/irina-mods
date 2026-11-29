@@ -50,8 +50,13 @@ export function createPrivateReader(client,deadline,{cacheBytes=32000000}={}){
    // Only folders with a committed manifest are visible. A partial upload is not a card.
    const entry=files.get('manifest.json');if(!entry)return null;
    const version=fingerprint(entry),previous=manifests.get(id);
-   const manifest=version&&previous?.version===version?previous.manifest:
-    JSON.parse(new TextDecoder().decode(await bytesOf(await schedule(signal,()=>download(store,path(id,'manifest.json'),signal)),100000)));
+   let manifest,revision;
+   if(version&&previous?.version===version)({manifest,revision}=previous);
+   else{
+    const raw=await bytesOf(await schedule(signal,()=>download(store,path(id,'manifest.json'),signal)),100000);
+    // The publish function binds every decision to the SHA-256 of these exact bytes.
+    manifest=JSON.parse(new TextDecoder().decode(raw));revision=await digest(raw);
+   }
    const keys=validateManifest(manifest,id);
    const privatePhotos=keys.map(hash=>{
     const name=hash+'.jpg',file=files.get(name),size=file?.metadata?.size;
@@ -59,8 +64,8 @@ export function createPrivateReader(client,deadline,{cacheBytes=32000000}={}){
     const object=path(id,name);
     return {object,hash,key:JSON.stringify([object,fingerprint(file)])};
    });
-   confirmed.set(id,{version,manifest});
-   return {id,type:'picks',text:manifest.text,items:manifest.items,meta:{status:'queued',sent_at:id.slice(0,10)},
+   confirmed.set(id,{version,manifest,revision});
+   return {id,type:'picks',text:manifest.text,items:manifest.items,revision,meta:{status:'queued',sent_at:id.slice(0,10)},
     ready:true,media_sha256:manifest.cover_sha256,privatePreview:true,privatePhotos,
     ...(manifest.category?{modaCategory:manifest.category,title:manifest.title}:{})};
   }));

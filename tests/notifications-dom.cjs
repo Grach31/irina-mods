@@ -17,7 +17,7 @@ const fs=require('node:fs'),assert=require('node:assert/strict'),path=require('n
   return {ok:true,status:200,json:async()=>value};
  };
  window.supabase={createClient:window.__createClient};window.localStorage.setItem('myspace.auth.v1','fixture');
- inline=inline.replace("import('./private-moda.mjs?v=20261129-categories')","Promise.resolve({createPrivateReader:()=>({load:async()=>[],close:()=>{}})})");
+ inline=inline.replace("import('./private-moda.mjs?v=20261129-publish')","Promise.resolve({createPrivateReader:()=>({load:async()=>[],close:()=>{}})})");
  window.eval(fs.readFileSync(path.join(root,'miniapp/network.js'),'utf8'));
  window.eval(fs.readFileSync(path.join(root,'miniapp/notifications.js'),'utf8'));window.eval(fs.readFileSync(path.join(root,'miniapp/gestures.js'),'utf8'));window.eval(fs.readFileSync(path.join(root,'miniapp/editorial-publish.js'),'utf8'));window.eval(inline);
  const settle=async check=>{for(let i=0;i<100;i++){if(check())return;await new Promise(r=>setTimeout(r,10))}throw Error('DOM condition timed out')};

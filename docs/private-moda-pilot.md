@@ -11,3 +11,25 @@ All four private folders (20 objects) remained in Storage after duplicate fix de
 ### Category filters on the optimized reader (2026-11-29)
 
 The five category filters (Одежда, Сумки, Обувь, Украшения, Аксессуары) are ported from `test/moda-final-categories` onto `main`, which carries the startup and private-loading optimization. Only the read side is ported: category manifests extend v1 with `category` and `title`. The reader validates both fields, the card and detail view show the category label and the manifest title, and the title is not repeated as the first line of the text. Earlier v1 previews without these fields stay visible under «Все категории». Filtering works on the loaded list: switching categories does not read Storage again, and the request and byte counts in `tests/myspace-performance.cjs` are unchanged. Private moderation and publication of category drafts are not included; they need a separately approved Edge Function release. `tests/moda-categories-browser.cjs` checks the filters in mobile Chromium, with synthetic fixtures or a directory of manifests and JPEGs read back from private Storage. All 14 manifests in the private bucket on 2026-11-29 pass the new validation.
+
+### Manual Telegram publication of private Moda drafts (2026-11-29)
+
+Category drafts in the private bucket get three owner-only actions in the detail view: «Редактировать», «Отклонить» and «Опубликовать в Telegram». Nothing is published automatically. Drafts keep arriving only in My Space, and only the owner's explicit confirmation sends one to the Stambo.i channel.
+
+- **Server.** `supabase/functions/myspace-publish/private-moda.ts` adds `private_moda_preview`, `private_moda_publish` and `private_moda_reject`. The function reads the manifest from the private bucket with the service key and binds every action to the SHA-256 of those bytes (`revision`). It rebuilds the post in the approved layout: bold title, advice, the three product lines (link, name, shop, price) and the bold total. Product lines come from the manifest item data, and the stored lines must match them exactly, otherwise the draft is refused.
+- **Editing.** The owner may change the title (2–75 characters) and the advice (20–1500 characters, up to 8 paragraphs). The edit is plain text, so HTML is escaped. Prices, shops and links cannot be edited. An unsent edit is kept in `sessionStorage` for that draft revision.
+- **Preview and confirmation.** Publication needs a fresh server preview, a ticked «Я проверил текст, цены и ссылки» and the confirm button. The request carries a hash of the exact text, mode and revision. Any change requires a new preview.
+- **Photos.** By the owner's decision of 2026-11-29 there is no photo-rights gate. The cover and the three item photos are sent as an album with the text as the caption of the first photo (limit 1024 characters). The owner may choose «Опубликовать без фото» instead, which sends the text without link previews (limit 4096). Photo bytes are re-hashed before sending. Publishing merchant photos in a public channel is the owner's responsibility.
+- **No repeat publication.** `ms_publication_decide` claims the draft (`publishing`). A published, in-progress or unconfirmed draft cannot be sent again. A definite Telegram refusal (`failed`) may be retried after a fix. An ambiguous result (`uncertain`) blocks retries until the channel is checked manually. «Отклонить» records `rejected`, and the draft moves to history.
+- **Status.** Card actions and the dialog show «Опубликовано в Telegram», «Отклонено», «Отправка выполняется», «Отправка требует проверки» or «Последняя отправка не удалась · можно повторить». Telegram errors are shown with their sanitized description.
+- **Switch.** Publication stays off until the function secret `MYSPACE_PRIVATE_MODA_PUBLICATION=enabled` is set. Preview and rejection work without it.
+- **Scope.** Early previews without a category stay view-only.
+- **Performance.** `private-moda-publish.mjs` is imported on the first click, so startup and the Moda list load are unchanged (`tests/myspace-performance.cjs`).
+
+Release steps, only after approval:
+1. Deploy `myspace-publish`.
+2. Set the secret.
+
+Tests run against a test transport only:
+- `tests/private-moda-publish.test.mjs`: the server, with in-memory Storage, database and Telegram;
+- `tests/moda-publish-browser.cjs`: the real UI in mobile Chromium against the real handler and the test transport, covering the photo album, the text-only choice, edit, reject, Telegram refusal, queue and history.
