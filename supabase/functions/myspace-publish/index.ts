@@ -1,5 +1,6 @@
 import {TelegramRejected,validateCaption,publicationMedia,downloadPublicationPhotos,convertPublicationWebp,telegramRejection} from './core.ts';
 import {editorialFiles,handleEditorial} from './editorial.ts';
+import {handlePrivateModa,PRIVATE_MODA_ACTIONS} from './private-moda.ts';
 const enc=new TextEncoder();
 const b64=(v:string)=>Uint8Array.from(atob(v.replace(/-/g,"+").replace(/_/g,"/").padEnd(Math.ceil(v.length/4)*4,"=")),x=>x.charCodeAt(0));
 async function githubAuth(jwt:string){
@@ -30,6 +31,11 @@ async function editorialCredentials(){
  return {token,channel:'@stamboi'};
 }
 const editorialContext={db,rpc,hash,credentials:editorialCredentials};
+// Private Moda drafts stay in the owner-only bucket; the function reads them with the service key.
+const privateModaObject=(path:string)=>{const key=secretKey();return fetch(base+'/storage/v1/object/authenticated/myspace-moda-drafts/'+path,{headers:{apikey:key,Authorization:'Bearer '+key},cache:'no-store',redirect:'error',signal:AbortSignal.timeout(15000)})};
+// Manual publication of private Moda drafts stays off until the owner sets this secret.
+const privateModaEnabled=()=>Deno.env.get('MYSPACE_PRIVATE_MODA_PUBLICATION')==='enabled';
+const privateModaContext=()=>({db,rpc,hash,object:privateModaObject,credentials:editorialCredentials,telegram:(url:string,init:RequestInit)=>fetch(url,init),enabled:privateModaEnabled(),today:()=>new Date().toISOString().slice(0,10)});
 Deno.serve(async req=>{
  if(req.method==='OPTIONS')return new Response(null,{status:204,headers:H});
  if(req.method!=='POST')return respond({error:'method_not_allowed'},405);
@@ -62,6 +68,7 @@ Deno.serve(async req=>{
  }
  const moderatorId=await moderator(String(b.session||''));if(!moderatorId)return respond({error:'unauthorized'},403);
  if(['editorial_preview','editorial_publish','editorial_list','editorial_status'].includes(action)){const result=await handleEditorial(b,editorialContext);return respond(result.body,result.status)}
+ if(PRIVATE_MODA_ACTIONS.includes(action)){const result=await handlePrivateModa(b,privateModaContext(),moderatorId);return respond(result.body,result.status)}
  if(action!=='list'&&!/^[a-zA-Z0-9_.-]{1,100}$/.test(id))return respond({error:'invalid_id'},400);
  if(action==='list'){
  const rows=await db('myspace_publications?select=draft_id,status,updated_at,error_code&order=updated_at.desc&limit=1000');
@@ -69,7 +76,7 @@ Deno.serve(async req=>{
  const completions=await db('myspace_edit_completions?select=draft_id,request_created_at&limit=1000');
  const complete=new Set(completions.map((r:any)=>r.draft_id+':'+Date.parse(r.request_created_at)));
  for(const e of edits){if(!complete.has(e.draft_id+':'+Date.parse(e.created_at))&&!rows.some((x:any)=>x.draft_id===e.draft_id&&['published','rejected','publishing','uncertain'].includes(x.status)))rows.push({draft_id:e.draft_id,status:'edit_requested',updated_at:e.created_at})}
- return respond({items:rows});
+ return respond({items:rows,private_moda_publication:privateModaEnabled()});
  }
  if(action==='status'){const rows=await db('myspace_publications?draft_id=eq.'+id+'&select=status,telegram_message_ids,updated_at,error_code');return respond(rows[0]||{status:'draft'})}
  if(action==='edit'||action==='reject'){

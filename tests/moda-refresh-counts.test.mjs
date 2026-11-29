@@ -11,7 +11,7 @@ function fixture({session='session',space='moda',owner=false,privateRows=[],priv
  const elements={list:{innerHTML:'existing'},pending:{textContent:'1'},published:{textContent:'0'},rejected:{textContent:'0'}};
  let resolve,reject,publicCalls=0,storageCalls=0;
  const response=new Promise((a,b)=>{resolve=a;reject=b});
- const c={items:old,modaRequest:null,publicModa:old,privateModa:[],publicAt:1,privateAt:0,privateModaError:false,modaDecisionVersion:0,
+ const c={items:old,modaRequest:null,publicModa:old,privateModa:[],publicAt:1,privateAt:0,privateModaError:false,modaDecisionVersion:0,modaDecisions:new Map(),PRIVATE_DECISIONS:['published','rejected','failed','publishing','uncertain'],
   pwaSession:session,isTelegramClient:false,currentSpace:space,authScope:new AbortController(),Date,
   needsPrivate:()=>owner&&c.currentSpace==='moda',mayReadPrivate:()=>owner,privateReader:{async load(){
    storageCalls++;if(privateFailure)throw Error('offline');return privateRows;
@@ -60,4 +60,13 @@ test('Failed private refresh preserves private rows and reports the failure to p
 test('Logout ignores a late authoritative response',async()=>{
  const {c,old,resolve}=fixture();const pending=c.load();c.authScope.abort();resolve({items:[]});
  assert.equal(await pending,false);assert.equal(c.items,old);
+});
+test('Moderation decisions also move private drafts out of the publication queue',async()=>{
+ const rows=[{id:'private-1',meta:{status:'queued'},privatePreview:true},{id:'private-2',meta:{status:'queued'},privatePreview:true}];
+ const {c,elements,resolve}=fixture({owner:true,privateRows:rows});
+ const pending=c.load({refresh:true});
+ resolve({items:[{draft_id:'private-1',status:'published'},{draft_id:'private-2',status:'edit_requested'}]});
+ assert.equal(await pending,true);
+ assert.equal(rows[0].meta.status,'published');assert.equal(rows[1].meta.status,'queued');
+ assert.equal(elements.published.textContent,'1');
 });

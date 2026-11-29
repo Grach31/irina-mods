@@ -1,0 +1,368 @@
+// Manual Telegram publication of private Moda drafts, exercised against a test transport.
+// No request leaves the process: Storage, the database and Telegram are in-memory fakes.
+import {test} from 'node:test';
+import assert from 'node:assert/strict';
+import {createHash} from 'node:crypto';
+import {handlePrivateModa, money, compose, validManifest} from '../supabase/functions/myspace-publish/private-moda.ts';
+import {visibleCaption} from '../supabase/functions/myspace-publish/core.ts';
+
+const sha = value => createHash('sha256').update(value).digest('hex');
+const jpeg = n => Buffer.concat([Buffer.from([255, 216, 255, 224]), Buffer.alloc(200, n)]);
+// Python html.escape, as the Control Center publisher writes manifest text.
+const pyEscape = s => s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;').replace(/'/g, '&#x27;');
+const CATEGORY_TITLES = {clothing: 'Брюки и платье в паре', bags: 'Сумка к рубашке', shoes: 'Лоферы к джинсам',
+  jewelry: 'Серьги к открытой шее', accessories: 'Ремень к рубашке'};
+
+function draft({category = 'clothing', advice = 'Наденьте брюки с жакетом и лоферами для встречи, а в выходной смените обувь на кеды.',
+  items: custom, textOverride} = {}) {
+  const photos = [0, 1, 2, 3].map(n => jpeg(n + category.length));
+  const keys = photos.map(sha);
+  const items = custom || [
+    {name: "Брюки свободного кроя O'Neil", shop: 'ZARINA', price: 3599, url: 'https://zarina.ru/catalog/product/zr1/'},
+    {name: 'Платье Кендалл', shop: 'GATE31', price: 9990, url: 'https://www.gate31.ru/product/platie-kendall'},
+    {name: 'Платье миди & корсет', shop: 'ZARINA', price: 5999.5, url: 'https://zarina.ru/catalog/product/zr2/?a=1&b=2'},
+  ];
+  items.forEach((item, i) => { item.photo_sha256 = keys[i + 1]; });
+  const total = items.reduce((s, i) => s + i.price, 0);
+  const lines = items.map(i => `• <a href="${pyEscape(i.url)}">${pyEscape(i.name)} — ${pyEscape(i.shop)}</a> — ${money(i.price)}`);
+  const title = CATEGORY_TITLES[category];
+  const text = textOverride || [`<b>${pyEscape(title)}</b>`, '', pyEscape(advice), '', ...lines, '', `<b>Итого ${money(total)}</b>`].join('\n');
+  const id = '2026-11-29-gcc-' + sha(category + advice).slice(0, 48);
+  const manifest = {id, schema_version: 1, mode: 'private_preview', publication_allowed: false, rights_verified: false,
+    category, title, cover_sha256: keys[0], source_archive_sha256: 'a'.repeat(64), text, items};
+  const raw = JSON.stringify(manifest);
+  return {id, raw, revision: sha(raw), manifest, photos: new Map(keys.map((k, i) => [k, photos[i]]))};
+}
+
+function rightsFor(d, overrides = {}) {
+  return d.manifest.items.map(item => ({photo_sha256: item.photo_sha256, product_url: item.url, decision: 'allowed',
+    reviewed_on: '2026-11-28', reason: 'Owner confirmed written permission to repost product photos.',
+    evidence: [new URL(item.url).origin + '/partners/media-terms'], ...overrides}));
+}
+
+function harness(d, {rights = [], enabled = true, telegram = 'ok', token = 'TEST:TOKEN', finishFails = false} = {}) {
+  const state = {status: null, attempt: null, ids: [], sends: [], claims: 0, finishes: []};
+  const json = (body, status = 200) => new Response(JSON.stringify(body), {status});
+  const ctx = {
+    enabled, today: () => '2026-11-29', hash: async v => sha(v),
+    credentials: async () => ({token, channel: '@stamboi'}),
+    object: async path => {
+      if (path === 'drafts/' + d.id + '/manifest.json') return new Response(d.raw);
+      const key = path.split('/').pop().replace('.jpg', '');
+      return d.photos.has(key) ? new Response(d.photos.get(key)) : new Response('', {status: 404});
+    },
+    db: async path => {
+      if (path.startsWith('myspace_moda_photo_rights?')) return rights;
+      if (path.startsWith('myspace_publications?')) return state.status ? [{status: state.status, telegram_message_ids: state.ids, error_code: null}] : [];
+      throw Error('unexpected db ' + path);
+    },
+    rpc: async (name, p) => {
+      if (name === 'ms_publication_decide') {
+        // Mirrors supabase/editorial/pipeline.sql.
+        if (['published', 'publishing', 'uncertain'].includes(state.status)) {
+          return {error: {published: 'already_published', publishing: 'already_processing', uncertain: 'delivery_unconfirmed'}[state.status]};
+        }
+        if (state.status === 'rejected' && p.p_action !== 'reject') return {error: 'rejected'};
+        if (p.p_action === 'reject') { state.status = 'rejected'; return {ok: true, status: 'rejected'}; }
+        if (p.p_action === 'claim') { state.claims++; state.status = 'publishing'; state.attempt = 'attempt-' + state.claims; return {ok: true, attempt_id: state.attempt}; }
+      }
+      if (name === 'ms_publication_finish') {
+        state.finishes.push(p.p_status);
+        if (finishFails && p.p_status === 'published') throw Error('db down');
+        if (p.p_attempt !== state.attempt) return false;
+        state.status = p.p_status; state.ids = p.p_ids || [];
+        return true;
+      }
+      throw Error('unexpected rpc ' + name);
+    },
+    telegram: async (url, init) => {
+      const method = url.split('/').pop();
+      state.sends.push({url, method, form: init.body});
+      if (telegram === 'network') throw Error('connection reset');
+      if (telegram === 'forbidden') return json({ok: false, error_code: 403, description: 'Forbidden: bot is not a member of the channel chat'}, 403);
+      if (telegram === 'bad_photo') return json({ok: false, error_code: 400, description: 'Bad Request: PHOTO_INVALID_DIMENSIONS for ' + url}, 400);
+      const count = method === 'sendMediaGroup' ? JSON.parse(init.body.get('media')).length : 1;
+      const result = Array.from({length: count}, (_, i) => ({message_id: 500 + i}));
+      return json({ok: true, result: method === 'sendMediaGroup' ? result : result[0]});
+    },
+  };
+  const call = async payload => {
+    const r = await handlePrivateModa({id: d.id, revision: d.revision, ...payload}, ctx, '880098519');
+    return {...r.body, http: r.status};
+  };
+  return {ctx, state, call,
+    preview: (extra = {}) => call({action: 'private_moda_preview', ...extra}),
+    async publish(extra = {}) {
+      const p = await call({action: 'private_moda_preview', ...extra});
+      return call({action: 'private_moda_publish', title: p.title, advice: p.advice, mode: p.mode, confirm: p.confirm, ...extra});
+    }};
+}
+
+test('preview rebuilds the approved layout from checked item data', async () => {
+  const d = draft();
+  const p = await harness(d).preview();
+  assert.equal(p.http, 200);
+  assert.equal(p.title, 'Брюки и платье в паре');
+  const lines = p.html.split('\n');
+  assert.equal(lines[0], '<b>Брюки и платье в паре</b>');
+  assert.equal(lines[1], '');
+  assert.match(lines[2], /^Наденьте брюки/);
+  assert.equal(lines[4], '• <a href="https://zarina.ru/catalog/product/zr1/">Брюки свободного кроя O&#39;Neil — ZARINA</a> — 3 599 ₽');
+  assert.equal(lines[6], '• <a href="https://zarina.ru/catalog/product/zr2/?a=1&amp;b=2">Платье миди &amp; корсет — ZARINA</a> — 5 999,50 ₽');
+  assert.equal(lines.at(-1), '<b>Итого 19 588,50 ₽</b>');
+  assert.equal(visibleCaption(p.html), visibleCaption(d.manifest.text).replace('&#x27;', "'"));
+  assert.equal(p.http, 200);
+  assert.equal(p.edited, false);
+});
+
+test('without approved photo rights the preview offers only the text version', async () => {
+  const d = draft();
+  const p = await harness(d).preview();
+  assert.equal(p.mode, 'text_only');
+  assert.equal(p.photos_allowed, false);
+  assert.equal(p.photo_count, 0);
+  assert.deepEqual(p.unverified.map(x => x.shop), ['ZARINA', 'GATE31', 'ZARINA']);
+  assert.equal(p.limit, 4096);
+});
+
+test('every item needs its own valid rights record before photos are offered', async () => {
+  const d = draft();
+  assert.equal((await harness(d, {rights: rightsFor(d)}).preview()).mode, 'photos');
+  const broken = [
+    rights => rights.filter((_, i) => i !== 1),
+    rights => rights.map((r, i) => i === 1 ? {...r, decision: 'denied'} : r),
+    rights => rights.map((r, i) => i === 1 ? {...r, product_url: 'https://www.gate31.ru/product/other'} : r),
+    rights => rights.map((r, i) => i === 1 ? {...r, reviewed_on: '2026-12-01'} : r),
+    rights => rights.map((r, i) => i === 1 ? {...r, evidence: ['https://example.com/terms']} : r),
+    rights => rights.map((r, i) => i === 1 ? {...r, reason: 'ok'} : r),
+  ];
+  for (const change of broken) {
+    const p = await harness(d, {rights: change(rightsFor(d))}).preview();
+    assert.equal(p.mode, 'text_only');
+    assert.deepEqual(p.unverified.map(x => x.shop), ['GATE31']);
+  }
+});
+
+test('photo publication sends verified cover and item bytes with the caption on the first photo', async () => {
+  const d = draft();
+  const h = harness(d, {rights: rightsFor(d)});
+  const preview = await h.preview();
+  const r = await h.publish();
+  assert.equal(r.http, 200);
+  assert.deepEqual(r.message_ids, [500, 501, 502, 503]);
+  assert.equal(r.url, 'https://t.me/stamboi/500');
+  const [send] = h.state.sends;
+  assert.equal(send.method, 'sendMediaGroup');
+  assert.equal(send.url, 'https://api.telegram.org/botTEST:TOKEN/sendMediaGroup');
+  assert.equal(send.form.get('chat_id'), '@stamboi');
+  const media = JSON.parse(send.form.get('media'));
+  assert.equal(media.length, 4);
+  assert.equal(media[0].caption, preview.html);
+  assert.equal(media[0].parse_mode, 'HTML');
+  assert(media.slice(1).every(x => !x.caption));
+  const order = [d.manifest.cover_sha256, ...d.manifest.items.map(i => i.photo_sha256)];
+  for (const [i, entry] of media.entries()) {
+    const file = send.form.get(entry.media.replace('attach://', ''));
+    assert.equal(sha(Buffer.from(await file.arrayBuffer())), order[i]);
+  }
+  assert.equal(h.state.status, 'published');
+});
+
+test('text publication disables link previews and never attaches photos', async () => {
+  const d = draft();
+  const h = harness(d);
+  const preview = await h.preview();
+  const r = await h.publish();
+  assert.equal(r.http, 200);
+  assert.equal(r.mode, 'text_only');
+  const [send] = h.state.sends;
+  assert.equal(send.method, 'sendMessage');
+  assert.equal(send.form.get('text'), preview.html);
+  assert.equal(send.form.get('link_preview_options'), '{"is_disabled":true}');
+  assert.equal([...send.form.keys()].some(k => k.startsWith('photo')), false);
+});
+
+test('a published draft cannot be sent twice and shows its status', async () => {
+  const d = draft();
+  const h = harness(d);
+  await h.publish();
+  const again = await h.publish();
+  assert.equal(again.http, 409);
+  assert.equal(again.error, 'already_published');
+  assert.equal(h.state.sends.length, 1);
+  const p = await h.preview();
+  assert.equal(p.http, 200);
+  assert.equal(p.http, 200);
+  assert.deepEqual(p.message_ids, [500]);
+});
+
+test('publication stays off until the owner enables it', async () => {
+  const d = draft();
+  const h = harness(d, {enabled: false});
+  const p = await h.preview();
+  assert.equal(p.publication_enabled, false);
+  const r = await h.publish();
+  assert.equal(r.http, 403);
+  assert.equal(r.error, 'private_moda_publication_disabled');
+  assert.equal(h.state.sends.length + h.state.claims, 0);
+});
+
+test('photos cannot be requested without rights and confirmation is bound to the exact text', async () => {
+  const d = draft();
+  const h = harness(d);
+  const p = await h.preview();
+  let r = await h.call({action: 'private_moda_publish', title: p.title, advice: p.advice, mode: 'photos', confirm: p.confirm});
+  assert.equal(r.error, 'photo_rights_unconfirmed');
+  r = await h.call({action: 'private_moda_publish', title: p.title, advice: p.advice + ' Добавьте ремень.', mode: p.mode, confirm: p.confirm});
+  assert.equal(r.error, 'editorial_changed');
+  r = await h.call({action: 'private_moda_publish', title: p.title, advice: p.advice, mode: p.mode});
+  assert.equal(r.error, 'confirmation_required');
+  assert.equal(h.state.sends.length + h.state.claims, 0);
+});
+
+test('the owner may also choose the text version when photos are allowed', async () => {
+  const d = draft();
+  const h = harness(d, {rights: rightsFor(d)});
+  const r = await h.publish({mode: 'text_only'});
+  assert.equal(r.http, 200);
+  assert.equal(h.state.sends[0].method, 'sendMessage');
+});
+
+test('edited title and advice are escaped, prices and links stay from the manifest', async () => {
+  const d = draft();
+  const h = harness(d);
+  const edit = {title: 'Платье <b>и</b> брюки', advice: 'Наденьте платье с жакетом <a href="https://evil.test">здесь</a> и лоферами.\n\nНа прогулку возьмите кеды.'};
+  const p = await h.preview(edit);
+  assert.equal(p.edited, true);
+  assert.equal(p.html.split('\n')[0], '<b>Платье &lt;b&gt;и&lt;/b&gt; брюки</b>');
+  assert(!p.html.includes('evil.test"'));
+  assert.equal(p.advice.split('\n').length, 2);
+  assert.equal([...p.html.matchAll(/<a href/g)].length, 3);
+  const r = await h.publish(edit);
+  assert.equal(r.http, 200);
+  assert.equal(h.state.sends[0].form.get('text'), p.html);
+});
+
+test('invalid edits are refused before anything is claimed', async () => {
+  const d = draft();
+  const h = harness(d);
+  for (const edit of [{title: 'x'}, {title: 'a'.repeat(76)}, {advice: 'коротко'}, {advice: 'a'.repeat(1501)},
+    {advice: 'Наденьте жакет с брюками и лоферами\u0007 для встречи.'}, {title: 42}]) {
+    const r = await h.preview(edit);
+    assert.equal(r.error, 'editorial_text_invalid', JSON.stringify(edit));
+  }
+  assert.equal(h.state.claims, 0);
+});
+
+test('a photo caption longer than Telegram allows is flagged and refused', async () => {
+  const d = draft();
+  const h = harness(d, {rights: rightsFor(d)});
+  const advice = Array.from({length: 8}, () => 'Наденьте брюки с жакетом и лоферами для встречи, а в выходной смените обувь. Возьмите кеды и джемпер на прогулку.').join('\n');
+  const p = await h.preview({advice});
+  assert.equal(p.too_long, true);
+  assert.equal(p.limit, 1024);
+  const r = await h.publish({advice});
+  assert.equal(r.error, 'caption_too_long');
+  const text = await h.preview({advice, mode: 'text_only'});
+  assert.equal(text.too_long, false);
+  assert.equal(h.state.sends.length, 0);
+});
+
+test('changed manifests, tampered product lines and tampered photos are refused', async () => {
+  const d = draft();
+  let r = await harness(d).call({action: 'private_moda_preview', revision: 'b'.repeat(64)});
+  assert.equal(r.error, 'draft_changed');
+  const tampered = draft({textOverride: draft().manifest.text.replace('3 599 ₽', '1 599 ₽')});
+  r = await harness(tampered).preview();
+  assert.equal(r.error, 'draft_held_or_invalid');
+  const swapped = draft({textOverride: draft().manifest.text.replace('https://www.gate31.ru/product/platie-kendall', 'https://evil.test/x')});
+  r = await harness(swapped).preview();
+  assert.equal(r.error, 'draft_held_or_invalid');
+  const bad = draft();
+  const h = harness(bad, {rights: rightsFor(bad)});
+  bad.photos.set(bad.manifest.items[1].photo_sha256, jpeg(99));
+  r = await h.publish();
+  assert.equal(r.error, 'draft_changed');
+  assert.equal(h.state.claims + h.state.sends.length, 0);
+});
+
+test('a definite Telegram refusal is reported and may be retried after a fix', async () => {
+  const d = draft();
+  const h = harness(d, {telegram: 'forbidden'});
+  const r = await h.publish();
+  assert.equal(r.http, 502);
+  assert.equal(r.error, 'telegram_bot_not_allowed');
+  assert.match(r.description, /not a member/);
+  assert.equal(h.state.status, 'failed');
+  const photo = harness(d, {telegram: 'bad_photo', rights: rightsFor(d)});
+  const p = await photo.publish();
+  assert.equal(p.error, 'telegram_media_invalid');
+  assert(!p.description.includes('TEST:TOKEN') && !p.description.includes('https://'));
+  h.ctx.telegram = harness(d).ctx.telegram;
+  assert.equal((await h.publish()).http, 200);
+});
+
+test('an unconfirmed delivery blocks every retry', async () => {
+  const d = draft();
+  const h = harness(d, {telegram: 'network'});
+  const r = await h.publish();
+  assert.equal(r.error, 'delivery_unconfirmed');
+  assert.equal(h.state.status, 'uncertain');
+  const again = await h.publish();
+  assert.equal(again.error, 'delivery_unconfirmed');
+  assert.equal(h.state.sends.length, 1);
+  const stored = harness(d, {finishFails: true});
+  const lost = await stored.publish();
+  assert.equal(lost.http, 503);
+  assert.equal(stored.state.status, 'uncertain');
+  assert.equal(stored.state.sends.length, 1);
+});
+
+test('reject removes the draft from the queue and blocks publication', async () => {
+  const d = draft();
+  const h = harness(d);
+  const r = await h.call({action: 'private_moda_reject'});
+  assert.equal(r.http, 200);
+  assert.equal(h.state.status, 'rejected');
+  const p = await h.publish();
+  assert.equal(p.error, 'rejected');
+  assert.equal(h.state.sends.length, 0);
+  assert.equal((await h.call({action: 'private_moda_reject', revision: 'c'.repeat(64)})).error, 'draft_changed');
+});
+
+test('all five Moda categories preview and publish in the test transport', async () => {
+  for (const category of ['clothing', 'bags', 'shoes', 'jewelry', 'accessories']) {
+    const d = draft({category});
+    const h = harness(d, {rights: rightsFor(d)});
+    const p = await h.preview();
+    assert.equal(p.category, category);
+    assert.equal(p.title, CATEGORY_TITLES[category]);
+    assert.equal((await h.publish()).http, 200, category);
+  }
+});
+
+test('manifest validation rejects held, public and malformed drafts', () => {
+  const d = draft();
+  const variants = [{...d.manifest, hold: true}, {...d.manifest, publication_allowed: true}, {...d.manifest, category: 'shirts'},
+    {...d.manifest, items: d.manifest.items.slice(0, 2)}, {...d.manifest, id: 'other'},
+    {...d.manifest, items: d.manifest.items.map((x, i) => i ? x : {...x, url: 'http://zarina.ru/x'})}];
+  for (const m of variants) assert.throws(() => validManifest(d.id, JSON.stringify(m)));
+  assert.equal(compose(d.manifest).html.split('\n').length, 9);
+});
+
+test('money matches the Control Center price format', () => {
+  assert.equal(money(450), '450 ₽');
+  assert.equal(money(3900), '3 900 ₽');
+  assert.equal(money(1234567.5), '1 234 567,50 ₽');
+});
+
+test('a missing rights table never grants photos', async () => {
+  const d = draft();
+  const h = harness(d);
+  const db = h.ctx.db;
+  h.ctx.db = async path => { if (path.startsWith('myspace_moda_photo_rights?')) throw Error('db_404'); return db(path); };
+  const p = await h.preview();
+  assert.equal(p.http, 200);
+  assert.equal(p.mode, 'text_only');
+  assert.equal(p.unverified.length, 3);
+});

@@ -665,7 +665,7 @@ let tg=window.Telegram?.WebApp;const BASE='https://raw.githubusercontent.com/Gra
 const PWA_API='https://rjnfokknhjmtuzturvub.supabase.co/functions/v1/myspace-pwa';
 const PUBLISH_API='https://rjnfokknhjmtuzturvub.supabase.co/functions/v1/myspace-publish';
 async function publishApi(payload,signal){
- const timeout=payload.action==='publish'||payload.action==='editorial_publish'?120000:payload.action==='editorial_preview'?45000:12000;
+ const timeout=['publish','editorial_publish','private_moda_publish'].includes(payload.action)?120000:['editorial_preview','private_moda_preview'].includes(payload.action)?45000:12000;
  const {response,data}=await msRequestJSON(PUBLISH_API,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(payload),cache:'no-store',signal},timeout);
  if(!response.ok){const e=Error(data.error||'HTTP '+response.status);e.telegramDescription=typeof data.description==='string'?data.description.slice(0,300):'';throw e}
  return data;
@@ -1444,10 +1444,12 @@ async function readJson(url,signal){
 }
 const sameData=(before,after)=>before===after||JSON.stringify(before)===JSON.stringify(after);
 let modaRequest=null,publicModa=[],privateModa=[],privateReader=null,publicAt=0,privateAt=0,privateModaError=false,modaDecisionVersion=0;
+let modaDecisions=new Map(),privatePublisher=null;
+const PRIVATE_DECISIONS=['published','rejected','failed','publishing','uncertain'];
 const modaCards=new Map(),privateImages=new Map();
-const privateModaModule=()=>import('./private-moda.mjs?v=20261129-categories');
+const privateModaModule=()=>import('./private-moda.mjs?v=20261129-publish');
 const mayReadPrivate=()=>!!pwaSession&&!readonly;
-const needsPrivate=()=>mayReadPrivate()&&currentSpace==='moda'&&mode==='pending'&&(filter==='all'||filter==='picks');
+const needsPrivate=()=>mayReadPrivate()&&currentSpace==='moda'&&(filter==='all'||filter==='picks');
 
 async function fetchPublicModa(session,signal){
  const [catalogResult,decisionResult]=await Promise.allSettled([
@@ -1459,6 +1461,7 @@ async function fetchPublicModa(session,signal){
  const catalog=catalogResult.value,decisions=decisionResult.value;
  if(!Array.isArray(catalog?.items)||(session&&!Array.isArray(decisions?.items)))throw Error('Неполный каталог Moda');
  const byId=new Map((decisions?.items||[]).map(x=>[x.draft_id,x.status])),seen=new Set();
+ if(session)modaDecisions=byId;
  return catalog.items.filter(d=>{
   if(seen.has(d.id))return false;
   seen.add(d.id);
@@ -1497,6 +1500,7 @@ function load({refresh=false}={}){
   if(privateResult)privateModaError=!!privateResult.error;
   if(publicAt||privateAt){
    const seen=new Set(publicModa.map(d=>d.id));
+   for(const d of privateModa){const status=modaDecisions.get(d.id);d.meta.status=PRIVATE_DECISIONS.includes(status)?status:'queued'}
    items=[...publicModa,...privateModa.filter(d=>{if(seen.has(d.id))return false;seen.add(d.id);return true})];
    reconcileModaDetail();
    if(currentSpace==='moda'){render();if(job.refresh)for(const binding of privateImages.values())binding.retry()}
@@ -1510,7 +1514,8 @@ function load({refresh=false}={}){
 function resetModa(){
  closeModaDetail();removePrivateImages($('list'));
  privateReader?.close();privateReader=null;modaRequest=null;
- items=[];publicModa=[];privateModa=[];publicAt=0;privateAt=0;privateModaError=false;
+ items=[];publicModa=[];privateModa=[];publicAt=0;privateAt=0;privateModaError=false;modaDecisions=new Map();
+ if(privatePublisher?.dialog.open)privatePublisher.dialog.close();privatePublisher=null;
  modaCards.clear();render();
 }
 function reconcileModaDetail(){
@@ -1717,7 +1722,7 @@ const accessLabel=$('detailAccessLabel');if(accessLabel)accessLabel.textContent=
 const actions=$('actions');actions.replaceChildren();
 const isTestDraft=/(?:^|[-_])(test|panel-test)(?:$|[-_])/i.test(d.id)||/ТЕСТ СВЯЗИ/i.test(String(d.text||''));
 const reviewable=['queued','sent','awaiting_edit','edit_requested','failed'].includes(d.meta.status);
-if(d.privatePreview){const p=document.createElement('span');p.className='eyebrow';p.textContent='Приватный предпросмотр · публикация отключена';actions.append(p);
+if(d.privatePreview){privateModaActions(d,actions);
 }else if(reviewable&&!readonly&&pwaSession&&!isTestDraft){
  const buttons=[['Запросить правки','edit','secondary'],['Отклонить','no','secondary'],['Опубликовать','ok','']];
  buttons.forEach(([name,action,css])=>{const btn=document.createElement('button');btn.className=css;btn.textContent=name;btn.onclick=()=>act(action,d);if(action==='ok'&&d.ready===false){btn.disabled=true;btn.textContent='Фото готовятся'}actions.append(btn)});
@@ -1729,6 +1734,45 @@ if(d.privatePreview){const p=document.createElement('span');p.className='eyebrow
  detail.scrollTop=top;
 }
 let modaAction=false;
+const PRIVATE_STATUS={published:'Опубликовано в Telegram',rejected:'Отклонено',publishing:'Отправка выполняется',uncertain:'Отправка требует проверки · повтор заблокирован'};
+function privateModaActions(d,actions){
+ const status=d.meta.status;
+ // Early previews without a category predate the publication format and stay view-only.
+ if(readonly||!pwaSession||PRIVATE_STATUS[status]||!d.modaCategory){
+  const p=document.createElement('span');p.className='eyebrow';p.textContent=PRIVATE_STATUS[status]||(!d.modaCategory&&!readonly&&pwaSession?'Ранний предпросмотр без категории · публикация недоступна':'Приватный предпросмотр · только просмотр');actions.append(p);return;
+ }
+ if(status==='failed'){const p=document.createElement('span');p.className='eyebrow';p.textContent='Последняя отправка не удалась · можно повторить';actions.append(p)}
+ for(const [name,action,css] of [['Редактировать','edit','secondary'],['Отклонить','reject','secondary'],['Опубликовать в Telegram','publish','']]){
+  const btn=document.createElement('button');btn.className=css;btn.textContent=name;btn.dataset.privateAction=action;btn.onclick=()=>privateModaAct(action,d);actions.append(btn);
+ }
+}
+function privateModaStatus(id,status){
+ if(!PRIVATE_DECISIONS.includes(status)||modaDecisions.get(id)===status)return;
+ modaDecisions.set(id,status);modaDecisionVersion++;
+ for(const row of privateModa)if(row.id===id)row.meta.status=status;
+ render();
+ if(active?.privatePreview&&active.id===id)open(active,{preservePosition:true});
+}
+async function privateModaAct(action,d){
+ if(modaAction||!pwaSession||readonly)return;
+ const session=pwaSession,signal=authScope.signal;
+ if(action==='reject'){
+  if(!confirm('Отклонить эту подборку? Она уйдёт из очереди публикации. В Telegram ничего не отправляется.'))return;
+  modaAction=true;
+  try{await publishApi({action:'private_moda_reject',session,id:d.id,revision:d.revision},signal);if(!signal.aborted){privateModaStatus(d.id,'rejected');closeModaDetail()}}
+  catch(e){if(!signal.aborted){const mod=await import('./private-moda-publish.mjs?v=20261129-publish').catch(()=>null);alert(mod?mod.errorText(e):'Действие не выполнено: '+e.message)}}
+  finally{modaAction=false}
+  return;
+ }
+ modaAction=true;
+ try{
+  const mod=await import('./private-moda-publish.mjs?v=20261129-publish');
+  if(signal.aborted||session!==pwaSession)return;
+  privatePublisher??=new mod.PrivateModaPublisher({api:(payload)=>publishApi(payload,authScope.signal),session,onDecision:privateModaStatus});
+  privatePublisher.open(d,{edit:action==='edit'});
+ }catch(e){if(!signal.aborted)alert('Не удалось открыть публикацию: '+e.message)}
+ finally{modaAction=false}
+}
 function setModaDecision(id,status){
  modaDecisionVersion++;
  const row=publicModa.find(x=>x.id===id);if(row)row.meta.status=status;
