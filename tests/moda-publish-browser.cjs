@@ -42,10 +42,6 @@ async function main(){
   fixtures.set('drafts/'+id, new Map([['manifest.json',raw],...keys.map((k,i) => [k+'.jpg',own[i]])]));
   drafts[category] = {id, manifest, title};
  });
- // Photo rights are recorded only for the clothing draft; the rest publish as text.
- const rights = drafts.clothing.manifest.items.map(item => ({photo_sha256:item.photo_sha256, product_url:item.url,
-  decision:'allowed', reviewed_on:'2026-11-28', reason:'Owner recorded written permission to repost these photos.',
-  evidence:[new URL(item.url).origin+'/media-terms']}));
  const publications = new Map(), sends = [];
  let attempts = 0;
  const json = (body, status=200) => new Response(JSON.stringify(body), {status});
@@ -57,7 +53,6 @@ async function main(){
    return data ? new Response(data) : new Response('', {status:404});
   },
   db:async q => {
-   if (q.startsWith('myspace_moda_photo_rights?')) return rights;
    if (q.startsWith('myspace_publications?')) {
     const row = publications.get(q.match(/draft_id=eq\.([^&]+)/)[1]);
     return row ? [{status:row.status, telegram_message_ids:row.ids||[], error_code:row.error||null}] : [];
@@ -84,7 +79,8 @@ async function main(){
   telegram:async (url, init) => {
    const method = url.split('/').pop(), form = init.body;
    sends.push({method, text:form.get('text'), media:form.get('media') && JSON.parse(form.get('media'))});
-   if ((form.get('text') || '').includes(drafts.jewelry.title)) {
+   const caption = form.get('text') || (form.get('media') ? JSON.parse(form.get('media'))[0].caption : '');
+   if (caption.includes(drafts.jewelry.title)) {
     return json({ok:false, error_code:403, description:'Forbidden: bot is not a member of the channel chat'}, 403);
    }
    const count = method === 'sendMediaGroup' ? JSON.parse(form.get('media')).length : 1;
@@ -167,7 +163,7 @@ async function main(){
   await page.locator('#openModa').click();
   await page.waitForFunction(() => document.querySelectorAll('#list .draft').length >= 5);
 
-  // 1. Clothing has approved photo rights: preview, explicit confirmation, photo album.
+  // 1. Clothing: preview, explicit confirmation, photo album (no rights gate).
   await openCard('clothing');
   assert.deepEqual(await page.locator('#actions button').allTextContents(), ['Редактировать','Отклонить','Опубликовать в Telegram']);
   await page.locator('#actions [data-private-action="publish"]').click();
@@ -190,18 +186,21 @@ async function main(){
   assert.equal((await page.locator('#actions').textContent()).trim(), 'Опубликовано в Telegram');
   await back();
 
-  // 2. Bags have no photo rights: edit the advice, refresh the preview, publish text only.
+  // 2. Bags: edit the advice, refresh the preview, choose the text-only version.
   await openCard('bags');
   await page.locator('#actions [data-private-action="edit"]').click();
   await dialog.locator('.ep-copy').waitFor();
   assert.equal(await dialog.locator('.mp-advice').isVisible(), true);
-  assert.match(await dialog.locator('.mp-photos').textContent(), /права на публикацию не подтверждены/);
+  assert.match(await dialog.locator('.mp-photos').textContent(), /Будут отправлены 4 фото/);
   const edited = 'Носите сумку через плечо с пальто и джинсами, а вечером возьмите её к платью и лодочкам.';
   await dialog.locator('.mp-advice').fill(edited);
   assert.equal(await dialog.locator('.mp-check').isDisabled(), true, 'an edit needs a fresh preview');
   assert.equal(await dialog.locator('.ep-confirm').isDisabled(), true, 'an edit needs a fresh preview');
   await dialog.locator('.mp-refresh').click();
   await page.waitForFunction(text => document.querySelector('.moda-publish-dialog .ep-copy')?.textContent.includes(text), edited);
+  await dialog.locator('.mp-text-only').check();
+  await page.waitForFunction(() => /без фото/.test(document.querySelector('.moda-publish-dialog .mp-photos').textContent));
+  assert(await dialog.locator('.ep-copy').textContent().then(x => x.includes(edited)), 'the edit survives the mode change');
   await dialog.locator('.mp-check').check();
   assert.equal(await dialog.locator('.ep-confirm').textContent(), 'Опубликовать в Telegram без фото');
   await dialog.locator('.ep-confirm').click();

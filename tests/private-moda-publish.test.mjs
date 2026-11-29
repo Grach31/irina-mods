@@ -34,13 +34,7 @@ function draft({category = 'clothing', advice = 'Наденьте брюки с 
   return {id, raw, revision: sha(raw), manifest, photos: new Map(keys.map((k, i) => [k, photos[i]]))};
 }
 
-function rightsFor(d, overrides = {}) {
-  return d.manifest.items.map(item => ({photo_sha256: item.photo_sha256, product_url: item.url, decision: 'allowed',
-    reviewed_on: '2026-11-28', reason: 'Owner confirmed written permission to repost product photos.',
-    evidence: [new URL(item.url).origin + '/partners/media-terms'], ...overrides}));
-}
-
-function harness(d, {rights = [], enabled = true, telegram = 'ok', token = 'TEST:TOKEN', finishFails = false} = {}) {
+function harness(d, {enabled = true, telegram = 'ok', token = 'TEST:TOKEN', finishFails = false} = {}) {
   const state = {status: null, attempt: null, ids: [], sends: [], claims: 0, finishes: []};
   const json = (body, status = 200) => new Response(JSON.stringify(body), {status});
   const ctx = {
@@ -52,7 +46,6 @@ function harness(d, {rights = [], enabled = true, telegram = 'ok', token = 'TEST
       return d.photos.has(key) ? new Response(d.photos.get(key)) : new Response('', {status: 404});
     },
     db: async path => {
-      if (path.startsWith('myspace_moda_photo_rights?')) return rights;
       if (path.startsWith('myspace_publications?')) return state.status ? [{status: state.status, telegram_message_ids: state.ids, error_code: null}] : [];
       throw Error('unexpected db ' + path);
     },
@@ -115,37 +108,20 @@ test('preview rebuilds the approved layout from checked item data', async () => 
   assert.equal(p.edited, false);
 });
 
-test('without approved photo rights the preview offers only the text version', async () => {
+test('by default the preview sends the cover and item photos without any rights lookup', async () => {
   const d = draft();
+  // The harness database throws on any table other than myspace_publications.
   const p = await harness(d).preview();
-  assert.equal(p.mode, 'text_only');
-  assert.equal(p.photos_allowed, false);
-  assert.equal(p.photo_count, 0);
-  assert.deepEqual(p.unverified.map(x => x.shop), ['ZARINA', 'GATE31', 'ZARINA']);
-  assert.equal(p.limit, 4096);
-});
-
-test('every item needs its own valid rights record before photos are offered', async () => {
-  const d = draft();
-  assert.equal((await harness(d, {rights: rightsFor(d)}).preview()).mode, 'photos');
-  const broken = [
-    rights => rights.filter((_, i) => i !== 1),
-    rights => rights.map((r, i) => i === 1 ? {...r, decision: 'denied'} : r),
-    rights => rights.map((r, i) => i === 1 ? {...r, product_url: 'https://www.gate31.ru/product/other'} : r),
-    rights => rights.map((r, i) => i === 1 ? {...r, reviewed_on: '2026-12-01'} : r),
-    rights => rights.map((r, i) => i === 1 ? {...r, evidence: ['https://example.com/terms']} : r),
-    rights => rights.map((r, i) => i === 1 ? {...r, reason: 'ok'} : r),
-  ];
-  for (const change of broken) {
-    const p = await harness(d, {rights: change(rightsFor(d))}).preview();
-    assert.equal(p.mode, 'text_only');
-    assert.deepEqual(p.unverified.map(x => x.shop), ['GATE31']);
-  }
+  assert.equal(p.http, 200);
+  assert.equal(p.mode, 'photos');
+  assert.equal(p.photo_count, 4);
+  assert.equal(p.limit, 1024);
+  assert.equal('unverified' in p || 'photos_allowed' in p, false);
 });
 
 test('photo publication sends verified cover and item bytes with the caption on the first photo', async () => {
   const d = draft();
-  const h = harness(d, {rights: rightsFor(d)});
+  const h = harness(d);
   const preview = await h.preview();
   const r = await h.publish();
   assert.equal(r.http, 200);
@@ -171,8 +147,8 @@ test('photo publication sends verified cover and item bytes with the caption on 
 test('text publication disables link previews and never attaches photos', async () => {
   const d = draft();
   const h = harness(d);
-  const preview = await h.preview();
-  const r = await h.publish();
+  const preview = await h.preview({mode: 'text_only'});
+  const r = await h.publish({mode: 'text_only'});
   assert.equal(r.http, 200);
   assert.equal(r.mode, 'text_only');
   const [send] = h.state.sends;
@@ -193,7 +169,7 @@ test('a published draft cannot be sent twice and shows its status', async () => 
   const p = await h.preview();
   assert.equal(p.http, 200);
   assert.equal(p.http, 200);
-  assert.deepEqual(p.message_ids, [500]);
+  assert.deepEqual(p.message_ids, [500, 501, 502, 503]);
 });
 
 test('publication stays off until the owner enables it', async () => {
@@ -207,12 +183,14 @@ test('publication stays off until the owner enables it', async () => {
   assert.equal(h.state.sends.length + h.state.claims, 0);
 });
 
-test('photos cannot be requested without rights and confirmation is bound to the exact text', async () => {
+test('confirmation is bound to the exact text and photo mode', async () => {
   const d = draft();
   const h = harness(d);
   const p = await h.preview();
-  let r = await h.call({action: 'private_moda_publish', title: p.title, advice: p.advice, mode: 'photos', confirm: p.confirm});
-  assert.equal(r.error, 'photo_rights_unconfirmed');
+  let r = await h.call({action: 'private_moda_publish', title: p.title, advice: p.advice, mode: 'text_only', confirm: p.confirm});
+  assert.equal(r.error, 'editorial_changed');
+  r = await h.call({action: 'private_moda_publish', title: p.title, advice: p.advice, mode: 'album', confirm: p.confirm});
+  assert.equal(r.error, 'confirmation_required');
   r = await h.call({action: 'private_moda_publish', title: p.title, advice: p.advice + ' Добавьте ремень.', mode: p.mode, confirm: p.confirm});
   assert.equal(r.error, 'editorial_changed');
   r = await h.call({action: 'private_moda_publish', title: p.title, advice: p.advice, mode: p.mode});
@@ -220,9 +198,9 @@ test('photos cannot be requested without rights and confirmation is bound to the
   assert.equal(h.state.sends.length + h.state.claims, 0);
 });
 
-test('the owner may also choose the text version when photos are allowed', async () => {
+test('the owner may choose the text version instead of photos', async () => {
   const d = draft();
-  const h = harness(d, {rights: rightsFor(d)});
+  const h = harness(d);
   const r = await h.publish({mode: 'text_only'});
   assert.equal(r.http, 200);
   assert.equal(h.state.sends[0].method, 'sendMessage');
@@ -232,13 +210,13 @@ test('edited title and advice are escaped, prices and links stay from the manife
   const d = draft();
   const h = harness(d);
   const edit = {title: 'Платье <b>и</b> брюки', advice: 'Наденьте платье с жакетом <a href="https://evil.test">здесь</a> и лоферами.\n\nНа прогулку возьмите кеды.'};
-  const p = await h.preview(edit);
+  const p = await h.preview({...edit, mode: 'text_only'});
   assert.equal(p.edited, true);
   assert.equal(p.html.split('\n')[0], '<b>Платье &lt;b&gt;и&lt;/b&gt; брюки</b>');
   assert(!p.html.includes('evil.test"'));
   assert.equal(p.advice.split('\n').length, 2);
   assert.equal([...p.html.matchAll(/<a href/g)].length, 3);
-  const r = await h.publish(edit);
+  const r = await h.publish({...edit, mode: 'text_only'});
   assert.equal(r.http, 200);
   assert.equal(h.state.sends[0].form.get('text'), p.html);
 });
@@ -256,7 +234,7 @@ test('invalid edits are refused before anything is claimed', async () => {
 
 test('a photo caption longer than Telegram allows is flagged and refused', async () => {
   const d = draft();
-  const h = harness(d, {rights: rightsFor(d)});
+  const h = harness(d);
   const advice = Array.from({length: 8}, () => 'Наденьте брюки с жакетом и лоферами для встречи, а в выходной смените обувь. Возьмите кеды и джемпер на прогулку.').join('\n');
   const p = await h.preview({advice});
   assert.equal(p.too_long, true);
@@ -279,7 +257,7 @@ test('changed manifests, tampered product lines and tampered photos are refused'
   r = await harness(swapped).preview();
   assert.equal(r.error, 'draft_held_or_invalid');
   const bad = draft();
-  const h = harness(bad, {rights: rightsFor(bad)});
+  const h = harness(bad);
   bad.photos.set(bad.manifest.items[1].photo_sha256, jpeg(99));
   r = await h.publish();
   assert.equal(r.error, 'draft_changed');
@@ -294,7 +272,7 @@ test('a definite Telegram refusal is reported and may be retried after a fix', a
   assert.equal(r.error, 'telegram_bot_not_allowed');
   assert.match(r.description, /not a member/);
   assert.equal(h.state.status, 'failed');
-  const photo = harness(d, {telegram: 'bad_photo', rights: rightsFor(d)});
+  const photo = harness(d, {telegram: 'bad_photo'});
   const p = await photo.publish();
   assert.equal(p.error, 'telegram_media_invalid');
   assert(!p.description.includes('TEST:TOKEN') && !p.description.includes('https://'));
@@ -333,7 +311,7 @@ test('reject removes the draft from the queue and blocks publication', async () 
 test('all five Moda categories preview and publish in the test transport', async () => {
   for (const category of ['clothing', 'bags', 'shoes', 'jewelry', 'accessories']) {
     const d = draft({category});
-    const h = harness(d, {rights: rightsFor(d)});
+    const h = harness(d);
     const p = await h.preview();
     assert.equal(p.category, category);
     assert.equal(p.title, CATEGORY_TITLES[category]);
@@ -354,15 +332,4 @@ test('money matches the Control Center price format', () => {
   assert.equal(money(450), '450 ₽');
   assert.equal(money(3900), '3 900 ₽');
   assert.equal(money(1234567.5), '1 234 567,50 ₽');
-});
-
-test('a missing rights table never grants photos', async () => {
-  const d = draft();
-  const h = harness(d);
-  const db = h.ctx.db;
-  h.ctx.db = async path => { if (path.startsWith('myspace_moda_photo_rights?')) throw Error('db_404'); return db(path); };
-  const p = await h.preview();
-  assert.equal(p.http, 200);
-  assert.equal(p.mode, 'text_only');
-  assert.equal(p.unverified.length, 3);
 });

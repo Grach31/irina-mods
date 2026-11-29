@@ -1,7 +1,8 @@
 // Manual Telegram publication of private Moda drafts. The owner opens a server-built
 // preview, may edit the title and advice, and confirms that exact text. Prices, shops
-// and links always come from the checked manifest. Photos are sent only when every
-// item has an approved photo-rights record for its exact product URL.
+// and links always come from the checked manifest. By the owner's decision of 2026-11-29
+// there is no photo-rights gate: the cover and item photos are sent unless the owner
+// chooses the text-only version.
 import {TelegramRejected, telegramRejection, visibleCaption} from './core.ts';
 
 export const PRIVATE_MODA_ID = /^\d{4}-\d{2}-\d{2}-gcc-[a-f0-9]{16,64}$/;
@@ -16,8 +17,6 @@ const plain = (html: string) => visibleCaption(html).replace(/\s+/g, ' ').trim()
 
 type Item = {name: string; shop: string; price: number; url: string; photo_sha256: string};
 export type Manifest = {id: string; title: string; text: string; category: string; cover_sha256: string; items: Item[]};
-type Rights = {photo_sha256: string; product_url: string; decision: string; reviewed_on: string;
-  reason: string; evidence: unknown};
 export type Context = {
   db: (path: string) => Promise<any>;
   rpc: (name: string, payload: unknown) => Promise<any>;
@@ -111,36 +110,9 @@ export function compose(m: Manifest, edit: {title?: unknown; advice?: unknown} =
     edited: title !== original.title || advice !== original.advice};
 }
 
-function rightsAllow(row: Rights | undefined, item: Item, today: string) {
-  if (!row || row.decision !== 'allowed' || row.product_url !== item.url || typeof row.reviewed_on !== 'string' ||
-      !/^\d{4}-\d{2}-\d{2}$/.test(row.reviewed_on) || row.reviewed_on > today ||
-      typeof row.reason !== 'string' || row.reason.trim().length < 20 || !Array.isArray(row.evidence)) return false;
-  const host = new URL(item.url).hostname.replace(/^www\./, '');
-  return row.evidence.some(link => {
-    try {
-      const u = new URL(String(link));
-      return u.protocol === 'https:' && u.hostname.replace(/^www\./, '') === host;
-    } catch { return false; }
-  });
-}
-
-export async function photoRights(m: Manifest, ctx: Context) {
-  const keys = m.items.map(item => item.photo_sha256);
-  let rows: Rights[] = [];
-  try {
-    rows = await ctx.db('myspace_moda_photo_rights?photo_sha256=in.(' + keys.join(',') +
-      ')&select=photo_sha256,product_url,decision,reviewed_on,reason,evidence');
-  } catch {
-    // An unreadable or not yet created rights table never grants photos: text only.
-    rows = [];
-  }
-  const byKey = new Map((Array.isArray(rows) ? rows : []).map(row => [row.photo_sha256, row]));
-  const today = ctx.today();
-  const unverified = m.items.filter(item => !rightsAllow(byKey.get(item.photo_sha256), item, today))
-    .map(item => ({name: item.name, shop: item.shop, url: item.url}));
-  // The cover is a collage of the item photos, so it inherits their combined rights.
-  return {allowed: unverified.length === 0, unverified,
-    photos: unverified.length ? [] : [m.cover_sha256, ...keys]};
+// The cover is a collage of the item photos and is sent first.
+export function photoKeys(m: Manifest) {
+  return [m.cover_sha256, ...m.items.map(item => item.photo_sha256)];
 }
 
 async function loadDraft(b: any, ctx: Context) {
@@ -163,15 +135,14 @@ async function statusOf(id: string, ctx: Context) {
 async function plan(b: any, ctx: Context) {
   const draft = await loadDraft(b, ctx);
   const text = compose(draft.manifest, {title: b.title, advice: b.advice});
-  const rights = await photoRights(draft.manifest, ctx);
-  const mode = b.mode === 'text_only' || !rights.allowed ? 'text_only' : 'photos';
+  const mode = b.mode === 'text_only' ? 'text_only' : 'photos';
   const limit = mode === 'photos' ? PHOTO_CAPTION : TEXT_MESSAGE;
   const confirm = await ctx.hash(['private-moda-v1', draft.id, draft.revision, mode, text.html].join('\n'));
-  return {draft, text, rights, mode, limit, confirm};
+  return {draft, text, mode, limit, confirm};
 }
 
 async function checkedPhotos(id: string, keys: string[], ctx: Context) {
-  const photos: {bytes: Uint8Array; name: string}[] = [];
+  const photos: {bytes: Uint8Array<ArrayBuffer>; name: string}[] = [];
   for (const key of keys) {
     let response: Response;
     try { response = await ctx.object('drafts/' + id + '/' + key + '.jpg'); } catch { throw new Refused('media_download_failed', 502); }
@@ -194,8 +165,8 @@ async function preview(b: any, ctx: Context) {
     id: p.draft.id, revision: p.draft.revision, category: p.draft.manifest.category,
     title: p.text.title, advice: p.text.advice, edited: p.text.edited, html: p.text.html,
     length: p.text.length, limit: p.limit, too_long: p.text.length > p.limit,
-    mode: p.mode, photos_allowed: p.rights.allowed, photo_count: p.rights.photos.length,
-    unverified: p.rights.unverified, publication_enabled: ctx.enabled, confirm: p.confirm, ...state,
+    mode: p.mode, photo_count: p.mode === 'photos' ? photoKeys(p.draft.manifest).length : 0,
+    publication_enabled: ctx.enabled, confirm: p.confirm, ...state,
   };
 }
 
@@ -206,14 +177,14 @@ async function publish(b: any, ctx: Context) {
   }
   const p = await plan(b, ctx);
   // The owner confirmed one exact text and photo mode. Anything else needs a new preview.
-  if (p.mode !== b.mode) throw new Refused(b.mode === 'photos' ? 'photo_rights_unconfirmed' : 'confirmation_required');
+  if (p.mode !== b.mode) throw new Refused('confirmation_required');
   if (p.confirm !== b.confirm) throw new Refused('editorial_changed');
   if (p.text.length > p.limit) throw new Refused('caption_too_long');
   const {token} = await ctx.credentials();
   if (!token) throw new Refused('telegram_configuration_required', 503);
   const channel = '@stamboi';
   // Read and verify every photo before claiming. Telegram receives bytes only.
-  const photos = p.mode === 'photos' ? await checkedPhotos(p.draft.id, p.rights.photos, ctx) : [];
+  const photos = p.mode === 'photos' ? await checkedPhotos(p.draft.id, photoKeys(p.draft.manifest), ctx) : [];
   const claimed = await ctx.rpc('ms_publication_decide', {p_id: p.draft.id, p_action: 'claim', p_revision: p.draft.revision});
   if (claimed?.error) return {status: 409, body: claimed};
   const attempt = claimed.attempt_id;

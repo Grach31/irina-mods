@@ -4,7 +4,6 @@
 // will be sent and confirms explicitly. Nothing is sent without that confirmation.
 const ERRORS = {
   private_moda_publication_disabled: 'Публикация приватных подборок пока выключена на сервере. Черновик остаётся в My Space.',
-  photo_rights_unconfirmed: 'Права на публикацию фото не подтверждены. Можно опубликовать только текст.',
   editorial_changed: 'Текст или фото изменились после предпросмотра. Обновите предпросмотр и подтвердите заново.',
   confirmation_required: 'Нужно подтверждение предпросмотра.',
   editorial_text_invalid: 'Проверьте текст: заголовок 2–75 знаков, совет 20–1500 знаков, не больше 8 абзацев.',
@@ -162,10 +161,7 @@ export class PrivateModaPublisher {
     this.preview_.append(copy);
     this.counter.textContent = d.length + ' из ' + d.limit + ' знаков' + (d.too_long ? ' · слишком длинно' : '');
     if (d.mode === 'photos') {
-      this.photos.textContent = 'Будут отправлены ' + d.photo_count + ' фото: обложка и три товара. Права на публикацию подтверждены.';
-    } else if (!d.photos_allowed) {
-      this.photos.textContent = 'Фото не будут отправлены: права на публикацию не подтверждены для ' +
-        d.unverified.map(x => x.shop + ' — ' + x.name).join('; ') + '. Будет отправлен только текст со ссылками.';
+      this.photos.textContent = 'Будут отправлены ' + d.photo_count + ' фото: обложка и три товара, текст — подписью к первому фото.';
     } else {
       this.photos.textContent = 'Выбрана публикация без фото.';
     }
@@ -177,7 +173,7 @@ export class PrivateModaPublisher {
   }
   paint() {
     const d = this.data;
-    this.textOnlyLabel.hidden = !(d?.photos_allowed);
+    this.textOnlyLabel.hidden = !d;
     this.update.disabled = this.busy || this.publishing;
     this.reset.hidden = this.editor.hidden;
     this.update.hidden = this.editor.hidden;

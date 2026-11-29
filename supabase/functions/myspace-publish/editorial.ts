@@ -49,7 +49,7 @@ export function buildEditorial(space:string,item:any,override?:string){
   footer='<a href="'+escape(url)+'">Открыть на Wildberries</a>';
  }else{
   if(!Array.isArray(item.photos)||!item.photos.length)throw Error('editorial_photo_required');
-  photos=[...new Set(item.photos.map((p:any)=>https(p.url)))];
+  photos=[...new Set<string>(item.photos.map((p:any)=>https(p.url)))];
   text=[item.title,[item.year,item.period].filter(Boolean).join(' · '),item.summary||item.description||item.hook,
    item.then&&'Тогда\n'+item.then,item.now&&'Сейчас\n'+item.now].filter(Boolean).join('\n\n');
   footer=item.photos.map((p:any)=>[p.caption&&escape(p.caption),p.source_url?'<a href="'+escape(https(p.source_url))+'">Источник: '+escape(p.credit||'Архив')+'</a>':p.credit&&escape(p.credit)].filter(Boolean).join('\n')).join('\n\n');
