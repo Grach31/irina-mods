@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import vm from 'node:vm';
 import {webcrypto} from 'node:crypto';
-import {validateManifest,importPrivate,createPrivateReader} from '../miniapp/private-moda.mjs';
+import {validateManifest,importPrivate,createPrivateReader,MODA_CATEGORIES} from '../miniapp/private-moda.mjs';
 
 if(!globalThis.crypto)globalThis.crypto=webcrypto;
 const network=fs.readFileSync(new URL('../miniapp/network.js',import.meta.url),'utf8');
@@ -99,4 +99,17 @@ test('deadline covers an incomplete response body even when it does not honor ca
  const ctx=vm.createContext({fetch:async()=>({ok:true,json:()=>new Promise(()=>{})}),AbortController,DOMException,setTimeout,clearTimeout});
  vm.runInContext(network,ctx);
  await assert.rejects(ctx.msRequestJSON('/catalog.json',{},10),{name:'TimeoutError'});
+});
+test('category manifests carry a validated category and title; earlier previews stay valid',async()=>{
+ const p=await fixture(),s=fake(),m=p.cards[0].manifest;
+ assert.deepEqual(Object.keys(MODA_CATEGORIES),['clothing','bags','shoes','jewelry','accessories']);
+ validateManifest(m,m.id);
+ for(const bad of [{category:'hats',title:'Шляпы'},{category:'bags'},{title:'Без категории'},{category:'bags',title:' Сумки'},
+  {category:'bags',title:'x'.repeat(76)},{category:'bags',title:'Сумки\nв офисе'},{category:'bags',title:''},{category:'__proto__',title:'Сумки'}])
+  assert.throws(()=>validateManifest({...m,...bad},m.id),/collection metadata/);
+ Object.assign(m,{category:'bags',title:'Сумка и рубашка в офисе'});validateManifest(m,m.id);
+ await importPrivate(s.client,p);const reader=s.reader(),[row]=await reader.load();
+ assert.equal(row.modaCategory,'bags');assert.equal(row.title,'Сумка и рубашка в офисе');reader.close();
+ const legacy=await fixture(),t=fake();await importPrivate(t.client,legacy);const old=t.reader(),[plain]=await old.load();
+ assert.equal('modaCategory' in plain,false);assert.equal('title' in plain,false);old.close();
 });
