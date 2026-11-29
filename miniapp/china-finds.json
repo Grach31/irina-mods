@@ -1,7 +1,175 @@
 {
   "schema_version": 1,
-  "updated_at": "2026-11-28T06:51:42Z",
+  "updated_at": "2026-11-29T07:15:45Z",
   "items": [
+    {
+      "id": "wb-1034761496",
+      "wb_article": "1034761496",
+      "date": "2026-11-29",
+      "category": "Одежда",
+      "title": "Платье Grosfairy с леопардовым принтом",
+      "price": 1792,
+      "description": "Приталенное платье миди на тонких бретелях. Леопардовый принт сочетается с контрастным кружевным лифом.",
+      "stylist": "Надень под свободный чёрный жакет и добавь закрытые туфли. Однотонные вещи оставят принт главным акцентом.",
+      "url": "https://www.wildberries.ru/catalog/1034761496/detail.aspx",
+      "photos": [
+        {
+          "url": "https://mow-basket-cdn-58.geobasket.ru/vol10347/part1034761/1034761496/images/big/3.webp?picsUpdate=0",
+          "alt": "Платье Grosfairy с леопардовым принтом спереди"
+        },
+        {
+          "url": "https://mow-basket-cdn-58.geobasket.ru/vol10347/part1034761/1034761496/images/big/5.webp?picsUpdate=0",
+          "alt": "Платье Grosfairy с леопардовым принтом со спины"
+        }
+      ]
+    },
+    {
+      "id": "wb-1376047905",
+      "wb_article": "1376047905",
+      "date": "2026-11-29",
+      "category": "Одежда",
+      "title": "Чёрное мини-платье AOLSIN с молнией",
+      "price": 2053,
+      "description": "Чёрное мини-платье с длинными рукавами, молнией спереди и расклешённой юбкой. Поверхность с эффектом кожи.",
+      "stylist": "Сочетай с плотными чёрными колготками, высокими сапогами и прямым шерстяным пальто. Матовые фактуры подчеркнут блеск платья.",
+      "url": "https://www.wildberries.ru/catalog/1376047905/detail.aspx",
+      "photos": [
+        {
+          "url": "https://mow-basket-cdn-47.geobasket.ru/vol13760/part1376047/1376047905/images/big/1.webp?picsUpdate=0",
+          "alt": "Чёрное мини-платье AOLSIN с молнией спереди"
+        },
+        {
+          "url": "https://mow-basket-cdn-47.geobasket.ru/vol13760/part1376047/1376047905/images/big/5.webp?picsUpdate=0",
+          "alt": "Чёрное мини-платье AOLSIN с расклешённой юбкой"
+        }
+      ]
+    },
+    {
+      "id": "wb-1121044908",
+      "wb_article": "1121044908",
+      "date": "2026-11-29",
+      "category": "Сумки",
+      "title": "Зелёная плетёная сумка-тоут",
+      "price": 5543,
+      "description": "Зелёная плетёная сумка округлой формы с двумя ручками. В карточке указан ротанг.",
+      "stylist": "Добавь к бежевому тренчу и прямым джинсам. Зелёный оттенок добавит цвет однотонному верху. Перед заказом сверь габариты сумки с тем, что обычно носишь.",
+      "url": "https://www.wildberries.ru/catalog/1121044908/detail.aspx",
+      "photos": [
+        {
+          "url": "https://mow-basket-cdn-50.geobasket.ru/vol11210/part1121044/1121044908/images/big/1.webp?picsUpdate=0",
+          "alt": "Зелёная плетёная сумка-тоут на плече"
+        },
+        {
+          "url": "https://mow-basket-cdn-50.geobasket.ru/vol11210/part1121044/1121044908/images/big/5.webp?picsUpdate=0",
+          "alt": "Зелёная плетёная сумка-тоут, вид сверху"
+        }
+      ]
+    },
+    {
+      "id": "wb-1064143534",
+      "wb_article": "1064143534",
+      "date": "2026-11-29",
+      "category": "Сумки",
+      "title": "Плетёная сумка DikizFly оттенка Ginger",
+      "price": 1521,
+      "description": "Плетёная сумка тёплого жёлто-коричневого оттенка с прорезной ручкой. В карточке цвет указан как Ginger.",
+      "stylist": "Возьми к белой рубашке и прямым брюкам цвета хаки. Тёплый оттенок сумки можно поддержать коричневыми сандалиями.",
+      "url": "https://www.wildberries.ru/catalog/1064143534/detail.aspx",
+      "photos": [
+        {
+          "url": "https://mow-basket-cdn-36.geobasket.ru/vol10641/part1064143/1064143534/images/big/1.webp?picsUpdate=0",
+          "alt": "Плетёная сумка DikizFly оттенка Ginger в руке"
+        },
+        {
+          "url": "https://mow-basket-cdn-36.geobasket.ru/vol10641/part1064143/1064143534/images/big/2.webp?picsUpdate=0",
+          "alt": "Плетёная сумка DikizFly оттенка Ginger на фоне чёрного жакета"
+        }
+      ]
+    },
+    {
+      "id": "wb-1184469616",
+      "wb_article": "1184469616",
+      "date": "2026-11-29",
+      "category": "Обувь",
+      "title": "Чёрные туфли MCDV на устойчивом каблуке",
+      "price": 2732,
+      "description": "Закрытые женские туфли с округлым носком и широким каблуком. Верх из полиуретана по характеристикам карточки.",
+      "stylist": "Носи с юбкой миди и тонкими тёмными колготками. Для повседневного комплекта подойдут прямые брюки такой длины, чтобы край не закрывал каблук.",
+      "url": "https://www.wildberries.ru/catalog/1184469616/detail.aspx",
+      "photos": [
+        {
+          "url": "https://mow-basket-cdn-18.geobasket.ru/vol11844/part1184469/1184469616/images/big/1.webp?picsUpdate=0",
+          "alt": "Чёрные туфли MCDV на ногах, вид сбоку"
+        },
+        {
+          "url": "https://mow-basket-cdn-18.geobasket.ru/vol11844/part1184469/1184469616/images/big/3.webp?picsUpdate=0",
+          "alt": "Чёрные туфли MCDV, вид спереди под углом"
+        }
+      ]
+    },
+    {
+      "id": "wb-1101709904",
+      "wb_article": "1101709904",
+      "date": "2026-11-29",
+      "category": "Обувь",
+      "title": "Чёрные сетчатые кроссовки без шнурков",
+      "price": 1244,
+      "description": "Женские кроссовки с сетчатым верхом и контрастной белой подошвой. Надеваются без шнуровки.",
+      "stylist": "Сочетай с тёмными зауженными брюками до щиколотки и белой футболкой. Белая подошва повторит цвет футболки.",
+      "url": "https://www.wildberries.ru/catalog/1101709904/detail.aspx",
+      "photos": [
+        {
+          "url": "https://mow-basket-cdn-46.geobasket.ru/vol11017/part1101709/1101709904/images/big/1.webp?picsUpdate=0",
+          "alt": "Чёрный сетчатый кроссовок с белой подошвой сбоку"
+        },
+        {
+          "url": "https://mow-basket-cdn-46.geobasket.ru/vol11017/part1101709/1101709904/images/big/2.webp?picsUpdate=0",
+          "alt": "Чёрные сетчатые кроссовки на ногах"
+        }
+      ]
+    },
+    {
+      "id": "wb-1089661263",
+      "wb_article": "1089661263",
+      "date": "2026-11-29",
+      "category": "Бижутерия",
+      "title": "Золотистый браслет DIEYURO с сердечками",
+      "price": 438,
+      "description": "Двухрядный браслет на щиколотку с подвесками в форме сердец. В карточке указан вариант B903 из нержавеющей стали.",
+      "stylist": "Носи с минималистичными сандалиями и укороченными джинсами. Открытая щиколотка оставит подвески на виду.",
+      "url": "https://www.wildberries.ru/catalog/1089661263/detail.aspx",
+      "photos": [
+        {
+          "url": "https://basket-42.wbbasket.ru/vol10896/part1089661/1089661263/images/big/1.webp?picsUpdate=0",
+          "alt": "Золотистый браслет DIEYURO с подвесками на подставке"
+        },
+        {
+          "url": "https://basket-42.wbbasket.ru/vol10896/part1089661/1089661263/images/big/4.webp?picsUpdate=0",
+          "alt": "Золотистый браслет DIEYURO на щиколотке"
+        }
+      ]
+    },
+    {
+      "id": "wb-1383476885",
+      "wb_article": "1383476885",
+      "date": "2026-11-29",
+      "category": "Бижутерия",
+      "title": "Брошь «Красная роза» с цирконием",
+      "price": 343,
+      "description": "Небольшая брошь в форме розы с красным бутоном и тонким золотистым стеблем. В карточке указан кубический цирконий.",
+      "stylist": "Закрепи на лацкане чёрного жакета или на вороте белой блузки. Красный бутон хорошо читается на обеих однотонных тканях.",
+      "url": "https://www.wildberries.ru/catalog/1383476885/detail.aspx",
+      "photos": [
+        {
+          "url": "https://basket-46.wbbasket.ru/vol13834/part1383476/1383476885/images/big/1.webp?picsUpdate=0",
+          "alt": "Брошь с красной розой и золотистым стеблем в руке"
+        },
+        {
+          "url": "https://basket-46.wbbasket.ru/vol13834/part1383476/1383476885/images/big/4.webp?picsUpdate=0",
+          "alt": "Брошь с красной розой на светлой блузке"
+        }
+      ]
+    },
     {
       "id": "wb-1378106712",
       "wb_article": "1378106712",
