@@ -18,7 +18,7 @@ button{font-family:inherit;cursor:pointer}button:disabled{opacity:.35;cursor:def
 .hero{padding:26px 2px 20px}.hero h1{font-family:Georgia,serif;font-weight:400;font-size:32px;line-height:1.02;letter-spacing:-1.4px;margin:10px 0}.hero p{color:var(--muted);font-size:13px;line-height:1.5;margin:0}
 .stats{display:grid;grid-template-columns:repeat(3,1fr);gap:9px;margin-bottom:22px}.stat{background:var(--card);border:1px solid var(--border);padding:15px 8px 12px;border-radius:4px;text-align:center}.stat strong{font-family:Georgia,serif;font-weight:400;font-size:28px;display:block}.stat span{font-size:10px;color:var(--muted)}
 .section{display:flex;align-items:center;justify-content:space-between;margin:26px 0 11px}.section h2{font-family:Georgia,serif;font-weight:400;font-size:25px;margin:0}.section small{font-size:11px;color:var(--muted)}.tabs{display:flex;gap:7px;overflow-x:auto;padding:0 0 12px;scrollbar-width:none}.tab{white-space:nowrap;border:1px solid var(--border);background:transparent;padding:9px 13px;border-radius:20px;font-size:11px}.tab.active{background:var(--ink);color:white;border-color:var(--ink)}
-.list{display:grid;gap:13px}.draft{border:1px solid var(--border);border-radius:6px;overflow:hidden;background:var(--card);text-align:left;padding:0;width:100%}.cover{aspect-ratio:1.25;background:#e4dfd6;display:grid;place-items:center;overflow:hidden}.cover img{width:100%;height:100%;object-fit:cover}.placeholder{font:italic 27px Georgia,serif;color:#958b7d}.draft-body{padding:17px 16px}.labelrow{display:flex;justify-content:space-between;align-items:center;gap:8px}.pill{font-size:9px;letter-spacing:1px;text-transform:uppercase;color:#8c7664}.date{font-size:10px;color:var(--muted)}.draft h3{font:normal 23px/1.12 Georgia,serif;margin:11px 0}.preview{font-size:12px;line-height:1.55;color:#66605a;margin:0;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}.openline{display:flex;align-items:center;justify-content:space-between;font-size:11px;letter-spacing:1px;text-transform:uppercase;margin-top:19px;padding-top:12px;border-top:1px solid var(--border)}
+#modaCategories[hidden]{display:none}.list{display:grid;gap:13px}.draft{border:1px solid var(--border);border-radius:6px;overflow:hidden;background:var(--card);text-align:left;padding:0;width:100%}.cover{aspect-ratio:1.25;background:#e4dfd6;display:grid;place-items:center;overflow:hidden}.cover img{width:100%;height:100%;object-fit:cover}.placeholder{font:italic 27px Georgia,serif;color:#958b7d}.draft-body{padding:17px 16px}.labelrow{display:flex;justify-content:space-between;align-items:center;gap:8px}.pill{font-size:9px;letter-spacing:1px;text-transform:uppercase;color:#8c7664}.date{font-size:10px;color:var(--muted)}.draft h3{font:normal 23px/1.12 Georgia,serif;margin:11px 0}.preview{font-size:12px;line-height:1.55;color:#66605a;margin:0;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}.openline{display:flex;align-items:center;justify-content:space-between;font-size:11px;letter-spacing:1px;text-transform:uppercase;margin-top:19px;padding-top:12px;border-top:1px solid var(--border)}
 .nav{position:fixed;z-index:5;bottom:0;left:0;right:0;background:rgba(250,248,244,.97);border-top:1px solid var(--border);padding:11px max(18px,env(safe-area-inset-right)) calc(env(safe-area-inset-bottom) + 8px);display:flex;justify-content:space-around}.nav button{border:0;background:none;display:grid;justify-items:center;gap:5px;color:var(--muted);font-size:10px;padding:2px 10px}.nav button.active{color:var(--ink);font-weight:700}.nav svg{width:19px;height:19px;stroke:currentColor;stroke-width:1.7;fill:none}
 .detail{display:none;position:fixed;inset:0;z-index:9;overflow:auto;background:var(--bg);padding-bottom:calc(env(safe-area-inset-bottom) + 95px)}.detail.visible{display:block}.detail:before{content:'';display:block;height:112px;pointer-events:none}.detail-top{position:sticky;top:112px;z-index:20;background:rgba(247,245,241,.98);display:flex;align-items:center;justify-content:space-between;gap:10px;padding:12px 18px;border-bottom:1px solid var(--border);min-height:58px}.detail-top .back{min-height:44px;min-width:160px;text-align:left;position:relative;z-index:21;touch-action:manipulation;background:#fff;border:1px solid var(--border);border-radius:8px;padding:0 13px}.back{border:0;background:transparent;font-size:12px;letter-spacing:.5px}.detail-scroller{max-width:680px;margin:auto}.gallery{display:flex;overflow-x:auto;scroll-snap-type:x mandatory;scrollbar-width:none;gap:4px}.slide{flex:0 0 100%;aspect-ratio:4/5;scroll-snap-align:center;background:#e9e5dd;display:grid;place-items:center}.slide img{width:100%;height:100%;object-fit:contain}.detail-contents{padding:22px 20px}.detail-title{font:normal 31px/1.13 Georgia,serif;margin:10px 0 18px}.post-text{font-size:14px;line-height:1.8;white-space:pre-line;overflow-wrap:anywhere}.post-text a{color:#80664f;text-decoration:underline}.detail-actions{position:fixed;bottom:0;left:0;right:0;z-index:12;padding:12px 16px calc(env(safe-area-inset-bottom) + 14px);background:rgba(247,245,241,.98);border-top:1px solid var(--border);display:flex;gap:9px;justify-content:center}.detail-actions button{min-height:46px;border:1px solid var(--ink);padding:12px 14px;background:var(--ink);color:white;border-radius:4px;font-size:12px}.detail-actions .secondary{background:transparent;color:var(--ink)}.detail-actions button:not(.secondary){background:#2e3448;color:#fff;border-color:#2e3448}.message{margin:24px 0;padding:22px;background:var(--card);border:1px solid var(--border);font-size:13px;line-height:1.6;color:#696158}.loader{padding:40px;text-align:center;color:var(--muted);font-size:13px}.hidden{display:none!important}.empty{padding:30px 12px;text-align:center;color:var(--muted);font:italic 18px Georgia,serif}
 
@@ -646,6 +646,7 @@ body>nav.nav{display:none!important}
 <section class="stats"><div class="stat"><strong id="pending">—</strong><span>На проверке</span></div><div class="stat"><strong id="published">—</strong><span>Опубликовано</span></div><div class="stat"><strong id="rejected">—</strong><span>Отклонено</span></div></section>
 <section class="section"><h2 id="sectionTitle">Черновики</h2><small id="count"></small></section>
 <div class="tabs" id="filters"><button class="tab active" data-filter="all">Все</button><button class="tab" data-filter="picks">Подборки</button><button class="tab" data-filter="looks">Образы</button><button class="tab" data-filter="news">Новости</button><button class="tab" data-filter="history">История</button></div>
+<div class="tabs" id="modaCategories" aria-label="Категории подборок Moda" hidden><button class="tab active" type="button" data-moda-category="all" aria-pressed="true">Все категории</button><button class="tab" type="button" data-moda-category="clothing" aria-pressed="false">Одежда</button><button class="tab" type="button" data-moda-category="bags" aria-pressed="false">Сумки</button><button class="tab" type="button" data-moda-category="shoes" aria-pressed="false">Обувь</button><button class="tab" type="button" data-moda-category="jewelry" aria-pressed="false">Украшения</button><button class="tab" type="button" data-moda-category="accessories" aria-pressed="false">Аксессуары</button></div>
 <main class="list" id="list"><div class="loader">Загружаю черновики…</div></main></div>
 <nav class="nav"><button class="active" id="navPending"><svg viewBox="0 0 24 24"><rect x="4" y="3" width="16" height="18" rx="2"/><path d="M8 8h8M8 12h8M8 16h5"/></svg>Черновики</button><button id="navPublished"><svg viewBox="0 0 24 24"><path d="M5 13l4 4L19 7"/></svg>История</button><button id="navRefresh"><svg viewBox="0 0 24 24"><path d="M20 12a8 8 0 1 1-2-5M20 4v5h-5"/></svg>Обновить</button></nav>
 <div class="detail" id="detail"><div class="detail-top"><button class="back" id="back">← Все материалы</button><span class="eyebrow" id="detailAccessLabel">Stambo.i / Просмотр</span></div><div class="detail-scroller"><div class="gallery-wrap" id="galleryWrap">
@@ -669,7 +670,7 @@ async function publishApi(payload,signal){
  if(!response.ok){const e=Error(data.error||'HTTP '+response.status);e.telegramDescription=typeof data.description==='string'?data.description.slice(0,300):'';throw e}
  return data;
 }
-const $=id=>document.getElementById(id);let state={},items=[],active=null,filter='all',mode='pending';
+const $=id=>document.getElementById(id);let state={},items=[],active=null,filter='all',mode='pending',modaFilter='all';
 let isTelegramClient=false;
 const ownerId='9983fe8e-9a69-4ed5-b8ec-f8e056c2f280';
 let pwaSession='';
@@ -1430,10 +1431,12 @@ async function loadFashion(force=false){
 }
 
 const strip=s=>String(s||'').replace(/<[^>]+>/g,' ').replace(/\s+/g,' ').trim();
+const MODA_CATEGORIES={clothing:'Одежда',bags:'Сумки',shoes:'Обувь',jewelry:'Украшения',accessories:'Аксессуары'};
 const category=t=>({picks:'Подборка',looks:'Готовые образы',news:'Новости моды',history:'История моды',album:'Фотоальбом',item:'Образ'})[t]||'Материал';
+const draftLabel=d=>d.privatePreview?MODA_CATEGORIES[d.modaCategory]||'Приватная подборка':category(d.type);
 const localMedia=d=>'media/'+encodeURIComponent(d.id)+'.jpg'+(d.media_sha256?'?v='+encodeURIComponent(d.media_sha256.slice(0,16)):'');
  const imageFor=d=>{if(d.ready&&d.media_sha256)return localMedia(d);if(d.type==='picks'&&d.items?.length){const first=d.items.find(i=>typeof i.img==='string'&&/^https:\/\//i.test(i.img));if(first)return first.img}return localMedia(d)};
- const draftHeading=d=>{const doc=new DOMParser().parseFromString(String(d.text||''),'text/html');const first=doc.body.firstElementChild;const heading=first&&['B','STRONG'].includes(first.tagName)?first.textContent.trim():'';const text=strip(d.text);return {title:heading||text.slice(0,77)||d.id,preview:(heading?text.slice(heading.length).trim():text.slice(77).trim()).slice(0,145)}};
+ const draftHeading=d=>{const doc=new DOMParser().parseFromString(String(d.text||''),'text/html');const first=doc.body.firstElementChild;const heading=first&&['B','STRONG'].includes(first.tagName)?first.textContent.trim():'';const text=strip(d.text);return {title:d.title||heading||text.slice(0,77)||d.id,preview:(heading?text.slice(heading.length).trim():text.slice(77).trim()).slice(0,145)}};
 async function readJson(url,signal){
  const {response,data}=await msRequestJSON(url,{cache:'no-cache',signal});
  if(!response.ok)throw Error('HTTP '+response.status);
@@ -1442,7 +1445,7 @@ async function readJson(url,signal){
 const sameData=(before,after)=>before===after||JSON.stringify(before)===JSON.stringify(after);
 let modaRequest=null,publicModa=[],privateModa=[],privateReader=null,publicAt=0,privateAt=0,privateModaError=false,modaDecisionVersion=0;
 const modaCards=new Map(),privateImages=new Map();
-const privateModaModule=()=>import('./private-moda.mjs?v=20261128');
+const privateModaModule=()=>import('./private-moda.mjs?v=20261129-categories');
 const mayReadPrivate=()=>!!pwaSession&&!readonly;
 const needsPrivate=()=>mayReadPrivate()&&currentSpace==='moda'&&mode==='pending'&&(filter==='all'||filter==='picks');
 
@@ -1564,7 +1567,7 @@ function privateImage(photo,alt){
  const placeholder=document.createElement('span');placeholder.className='private-photo-error';placeholder.textContent='Фото недоступно';placeholder.hidden=true;
  return {img,placeholder,bind:()=>bindPrivateImage(img,photo)};
 }
-function current(){return items.filter(d=>(mode==='pending'?['queued','sent','awaiting_edit','edit_requested','failed','publishing','uncertain'].includes(d.meta.status):['published','rejected'].includes(d.meta.status))&&(filter==='all'||d.type===filter)).sort((a,b)=>String(b.meta?.published_at||b.meta?.sent_at||b.id||'').localeCompare(String(a.meta?.published_at||a.meta?.sent_at||a.id||'')))}
+function current(){return items.filter(d=>(mode==='pending'?['queued','sent','awaiting_edit','edit_requested','failed','publishing','uncertain'].includes(d.meta.status):['published','rejected'].includes(d.meta.status))&&(filter==='all'||d.type===filter)&&(modaFilter==='all'||d.modaCategory===modaFilter)).sort((a,b)=>String(b.meta?.published_at||b.meta?.sent_at||b.id||'').localeCompare(String(a.meta?.published_at||a.meta?.sent_at||a.id||'')))}
 const modaEmpty=document.createElement('div'),modaWarning=document.createElement('div'),modaImport=document.createElement('button');
 modaEmpty.className='empty';modaEmpty.textContent='Материалов в этой категории пока нет';
 modaWarning.className='message';modaWarning.textContent='Приватные подборки не обновились. Потяни вниз для повторной загрузки.';
@@ -1596,6 +1599,9 @@ function render(){
  writeText($('rejected'),items.filter(x=>x.meta.status==='rejected').length);
  writeText($('count'),list.length+' материалов');writeText($('sectionTitle'),mode==='pending'?'Черновики':'История');
  $('navPending').classList.toggle('active',mode==='pending');$('navPublished').classList.toggle('active',mode==='history');
+ const categoryTabs=$('modaCategories'),showCategories=mayReadPrivate()&&(filter==='all'||filter==='picks');
+ if(categoryTabs.hidden===showCategories)categoryTabs.hidden=!showCategories;
+ for(const button of categoryTabs.children){const selected=button.dataset.modaCategory===modaFilter;if(button.classList.contains('active')!==selected){button.classList.toggle('active',selected);button.setAttribute('aria-pressed',String(selected))}}
  if(needsPrivate()){
   if(privateModaError)desired.push(modaWarning);
   desired.push(modaImport);
@@ -1606,7 +1612,7 @@ function render(){
  }
  for(const d of list){
   let entry=modaCards.get(d.id);
-  const signature=JSON.stringify([d.type,d.privatePreview,d.meta.sent_at,d.text,d.privatePreview?d.privatePhotos[0].key:imageFor(d),d.privatePreview?null:localMedia(d)]);
+  const signature=JSON.stringify([d.type,d.privatePreview,d.modaCategory,d.title,d.meta.sent_at,d.text,d.privatePreview?d.privatePhotos[0].key:imageFor(d),d.privatePreview?null:localMedia(d)]);
   if(!entry||entry.signature!==signature){
    if(entry){removePrivateImages(entry.card);entry.card.remove()}
    entry={card:modaCard(d),signature};modaCards.set(d.id,entry);
@@ -1621,7 +1627,7 @@ function render(){
 function modaCard(d){
  const card=document.createElement('button');card.className='draft';
  const heading=draftHeading(d);
- card.innerHTML='<div class="cover"></div><div class="draft-body"><div class="labelrow"><span class="pill">'+escapeHtml(d.privatePreview?'Приватная подборка':category(d.type))+'</span><span class="date">'+escapeHtml((d.meta.sent_at||'').slice(0,10))+'</span></div><h3>'+escapeHtml(heading.title)+'</h3><p class="preview">'+escapeHtml(heading.preview||'Посмотреть фотографии, описание и ссылки на вещи')+'</p><div class="openline"><span>Смотреть публикацию</span><span>→</span></div></div>';
+ card.innerHTML='<div class="cover"></div><div class="draft-body"><div class="labelrow"><span class="pill">'+escapeHtml(draftLabel(d))+'</span><span class="date">'+escapeHtml((d.meta.sent_at||'').slice(0,10))+'</span></div><h3>'+escapeHtml(heading.title)+'</h3><p class="preview">'+escapeHtml(heading.preview||'Посмотреть фотографии, описание и ссылки на вещи')+'</p><div class="openline"><span>Смотреть публикацию</span><span>→</span></div></div>';
  const cover=card.querySelector('.cover');
  if(d.privatePreview){
   const photo=privateImage(d.privatePhotos[0],'Фото публикации');cover.append(photo.img,photo.placeholder);photo.bind();
@@ -1676,7 +1682,7 @@ function open(d,{preservePosition=false}={}){
  const detail=$('detail'),gallery=$('gallery');
  const top=preservePosition?detail.scrollTop:0;
  const slide=preservePosition?Math.round(gallery.scrollLeft/Math.max(1,gallery.clientWidth)):0;
- active=d;setModaCoversActive(false);detail.classList.add('visible');$('detailType').textContent=category(d.type);$('detailTitle').textContent=draftHeading(d).title;
+ active=d;setModaCoversActive(false);detail.classList.add('visible');$('detailType').textContent=draftLabel(d);$('detailTitle').textContent=draftHeading(d).title;
  // A text or moderation update should leave the carousel and decoded images in place.
  const galleryImages=d.privatePreview?d.privatePhotos:gallerySources(d);
  const galleryKey=JSON.stringify(d.privatePreview?galleryImages.map(photo=>photo.key):galleryImages);
@@ -1696,6 +1702,12 @@ function open(d,{preservePosition=false}={}){
  }
 const target=$('postText');target.replaceChildren();
 const source=new DOMParser().parseFromString('<div>'+String(d.text||'')+'</div>','text/html');
+// A category manifest carries its title separately; do not repeat it as the first line.
+const leadingTitle=source.body.firstElementChild?.firstElementChild;
+if(d.privatePreview&&d.title&&leadingTitle&&!leadingTitle.previousSibling?.textContent?.trim()&&['B','STRONG'].includes(leadingTitle.tagName)&&leadingTitle.textContent.trim()===d.title){
+ const after=leadingTitle.nextSibling;leadingTitle.remove();
+ if(after?.nodeType===1&&after.tagName==='BR')after.remove();else if(after?.nodeType===3)after.textContent=after.textContent.replace(/^\s+/,'');
+}
 function appendSafe(node,parent){if(node.nodeType===3){parent.append(document.createTextNode(node.textContent));return}if(node.nodeType!==1)return;
 const name=node.tagName.toLowerCase();let dest=parent;if(['b','i','a'].includes(name)){dest=document.createElement(name);if(name==='a'){const href=node.getAttribute('href')||'';if(/^https:\/\//i.test(href)){dest.href=href;dest.target='_blank';dest.rel='noopener noreferrer'}}parent.append(dest)}
 for(const child of Array.from(node.childNodes))appendSafe(child,dest);
@@ -2033,7 +2045,8 @@ async function fetchOura(){
   setValue('ouraStatus',ouraStatusMessage(data));return true;
  }catch{if(!signal.aborted)setValue('ouraStatus',ouraLive?'Не удалось обновить. Показаны последние данные Oura.':'Не удалось получить данные. Проверь соединение и открой раздел снова.');return false}
 }
-$('filters').onclick=e=>{const btn=e.target.closest('[data-filter]');if(!btn)return;filter=btn.dataset.filter;document.querySelectorAll('.tab').forEach(t=>t.classList.toggle('active',t===btn));if(publicAt||privateAt)render();if(needsPrivate())load()};
+$('filters').onclick=e=>{const btn=e.target.closest('[data-filter]');if(!btn)return;filter=btn.dataset.filter;if(filter!=='all'&&filter!=='picks')modaFilter='all';$('filters').querySelectorAll('.tab').forEach(t=>t.classList.toggle('active',t===btn));if(publicAt||privateAt)render();if(needsPrivate())load()};
+$('modaCategories').onclick=e=>{const btn=e.target.closest('[data-moda-category]');if(!btn||btn.dataset.modaCategory===modaFilter)return;modaFilter=btn.dataset.modaCategory;render()};
 
 async function msOpenNoticeTarget(target){
  if(target.space==='notifications'){showSpace('notifications');notices.message(target.id==='build'?'Не удалось развернуть обновление. Рабочая версия сохранена; причину можно проверить в GitHub Actions.':'Редакция сообщила о проблеме подготовки материала. Причина указана в уведомлении; остальные разделы продолжают работать.');return}

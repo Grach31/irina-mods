@@ -1,12 +1,15 @@
 // Private Moda: existing Supabase Auth and owner-only bucket. No Telegram or public Pages writes.
 const BUCKET='myspace-moda-drafts',MAX=5000000,ID=/^\d{4}-\d{2}-\d{2}-gcc-[a-f0-9]{16,64}$/,HASH=/^[a-f0-9]{64}$/;
+export const MODA_CATEGORIES=Object.freeze({clothing:'Одежда',bags:'Сумки',shoes:'Обувь',jewelry:'Украшения',accessories:'Аксессуары'});
 const need=(ok,msg)=>{if(!ok)throw Error(msg)};
 const digest=async bytes=>Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',bytes)),n=>n.toString(16).padStart(2,'0')).join('');
 const path=(id,name)=>'drafts/'+id+'/'+name;
-const validUrl=u=>{try{const p=new URL(u);return p.protocol==='https:'&&!p.username&&!p.password}catch{return false}};
+const validUrl=u=>{try{const p=new URL(u);return typeof u==='string'&&p.protocol==='https:'&&!p.username&&!p.password}catch{return false}};
 export function validateManifest(m,id){
  need(m&&m.schema_version===1&&m.id===id&&ID.test(id)&&m.mode==='private_preview'&&m.publication_allowed===false&&m.rights_verified===false,'Invalid private manifest');
  need(HASH.test(m.cover_sha256)&&HASH.test(m.source_archive_sha256)&&typeof m.text==='string'&&m.text.length<=12000,'Invalid manifest metadata');
+ // Category manifests add category and title to v1; earlier previews have neither.
+ if('category' in m||'title' in m)need(Object.hasOwn(MODA_CATEGORIES,m.category)&&typeof m.title==='string'&&m.title.trim()===m.title&&m.title.length>=1&&m.title.length<=75&&!/[\x00-\x1f]/.test(m.title),'Invalid collection metadata');
  need(Array.isArray(m.items)&&m.items.length===3,'Expected three items');
  const ids=new Set([m.cover_sha256]),urls=new Set();
  for(const i of m.items){need(i&&typeof i.name==='string'&&i.name.length>0&&i.name.length<=300&&typeof i.shop==='string'&&i.shop.length<=100&&validUrl(i.url)&&Number.isFinite(i.price)&&i.price>0&&i.price<=10000000&&HASH.test(i.photo_sha256)&&!ids.has(i.photo_sha256)&&!urls.has(i.url),'Invalid or duplicate product');ids.add(i.photo_sha256);urls.add(i.url)}
@@ -58,7 +61,8 @@ export function createPrivateReader(client,deadline,{cacheBytes=32000000}={}){
    });
    confirmed.set(id,{version,manifest});
    return {id,type:'picks',text:manifest.text,items:manifest.items,meta:{status:'queued',sent_at:id.slice(0,10)},
-    ready:true,media_sha256:manifest.cover_sha256,privatePreview:true,privatePhotos};
+    ready:true,media_sha256:manifest.cover_sha256,privatePreview:true,privatePhotos,
+    ...(manifest.category?{modaCategory:manifest.category,title:manifest.title}:{})};
   }));
   need(!signal.aborted,'Private request cancelled');
   manifests=confirmed;

@@ -23,7 +23,7 @@ const fs=require('node:fs'),path=require('node:path'),assert=require('node:asser
   return {ok:true,status:200,json:async()=>data};
  };
  window.supabase={createClient:window.__createClient};window.localStorage.setItem('myspace.auth.v1','fixture');
- inline=inline.replace("import('./private-moda.mjs?v=20261128')","Promise.resolve({createPrivateReader:()=>({load:async()=>[],close:()=>{}})})");
+ inline=inline.replace("import('./private-moda.mjs?v=20261129-categories')","Promise.resolve({createPrivateReader:()=>({load:async()=>[],close:()=>{}})})");
  window.eval(fs.readFileSync(path.join(root,'miniapp/network.js'),'utf8'));
  for(const name of ['notifications.js','gestures.js','editorial-publish.js'])window.eval(fs.readFileSync(path.join(root,'miniapp',name),'utf8'));window.eval(inline);
  const settle=async(check,label)=>{for(let i=0;i<200;i++){if(check())return;await new Promise(r=>setTimeout(r,5))}throw Error('Timed out: '+label)};
