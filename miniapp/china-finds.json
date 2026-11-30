@@ -1,7 +1,175 @@
 {
   "schema_version": 1,
-  "updated_at": "2026-11-29T07:15:45Z",
+  "updated_at": "2026-11-30T06:34:06Z",
   "items": [
+    {
+      "id": "wb-1225922781",
+      "wb_article": "1225922781",
+      "date": "2026-11-30",
+      "category": "Одежда",
+      "title": "Свитер CHIC VEN с высоким воротом",
+      "price": 4242,
+      "description": "Светлый свободный свитер с высоким воротом и объёмными рукавами. В карточке указаны акрил, полиэстер и спандекс. Оттенок обозначен как Apricot.",
+      "stylist": "Носи с прямыми тёмными джинсами и гладкой сумкой через плечо. Если предпочитаешь длинный свитер, сверь длину изделия со своим привычным.",
+      "url": "https://www.wildberries.ru/catalog/1225922781/detail.aspx",
+      "photos": [
+        {
+          "url": "https://mow-basket-cdn-23.geobasket.ru/vol12259/part1225922/1225922781/images/big/1.webp?picsUpdate=0",
+          "alt": "Светлый свитер CHIC VEN на модели"
+        },
+        {
+          "url": "https://mow-basket-cdn-23.geobasket.ru/vol12259/part1225922/1225922781/images/big/2.webp?picsUpdate=0",
+          "alt": "Ворот и объёмные рукава светлого свитера CHIC VEN крупным планом"
+        }
+      ]
+    },
+    {
+      "id": "wb-1374812070",
+      "wb_article": "1374812070",
+      "date": "2026-11-30",
+      "category": "Одежда",
+      "title": "Красно-чёрное платье с баской",
+      "price": 1071,
+      "description": "Приталенное платье с красным верхом, баской и чёрной юбкой. В карточке указан состав из полиэстера и спандекса. В одном отзыве ткань показалась полупрозрачной.",
+      "stylist": "Сочетай с чёрными лодочками и небольшим клатчем. Для примерки возьми гладкое бельё телесного оттенка и проверь ткань при дневном свете.",
+      "url": "https://www.wildberries.ru/catalog/1374812070/detail.aspx",
+      "photos": [
+        {
+          "url": "https://mow-basket-cdn-32.geobasket.ru/vol13748/part1374812/1374812070/images/big/1.webp?picsUpdate=0",
+          "alt": "Красно-чёрное платье с баской на модели"
+        },
+        {
+          "url": "https://mow-basket-cdn-32.geobasket.ru/vol13748/part1374812/1374812070/images/big/4.webp?picsUpdate=0",
+          "alt": "Красный верх платья и баска крупным планом"
+        }
+      ]
+    },
+    {
+      "id": "wb-1117808312",
+      "wb_article": "1117808312",
+      "date": "2026-11-30",
+      "category": "Сумки",
+      "title": "Чёрная сумка-клатч Jimmy Maple",
+      "price": 4100,
+      "description": "Небольшая чёрная сумка с клапаном, декоративной застёжкой и длинным ремнём.",
+      "stylist": "Носи через плечо с молочным пальто и чёрными ботильонами. На светлой ткани будут хорошо видны силуэт и фурнитура сумки.",
+      "url": "https://www.wildberries.ru/catalog/1117808312/detail.aspx",
+      "photos": [
+        {
+          "url": "https://mow-basket-cdn-34.geobasket.ru/vol11178/part1117808/1117808312/images/big/2.webp?picsUpdate=0",
+          "alt": "Чёрная сумка-клатч Jimmy Maple с клапаном спереди"
+        },
+        {
+          "url": "https://mow-basket-cdn-34.geobasket.ru/vol11178/part1117808/1117808312/images/big/7.webp?picsUpdate=0",
+          "alt": "Чёрная сумка-клатч Jimmy Maple через плечо"
+        }
+      ]
+    },
+    {
+      "id": "wb-1032059000",
+      "wb_article": "1032059000",
+      "date": "2026-11-30",
+      "category": "Сумки",
+      "title": "Плюшевая сумка FUGGLER с леопардовым принтом",
+      "price": 1722,
+      "description": "Компактная плюшевая сумка-мессенджер с леопардовым принтом и жёлтым ремнём. Выбран вариант Annoyed Alien.",
+      "stylist": "Сочетай с графитовым худи, прямыми джинсами и белыми кроссовками. Однотонный фон оставит принт главным акцентом.",
+      "url": "https://www.wildberries.ru/catalog/1032059000/detail.aspx",
+      "photos": [
+        {
+          "url": "https://mow-basket-cdn-22.geobasket.ru/vol10320/part1032059/1032059000/images/big/3.webp?picsUpdate=0",
+          "alt": "Плюшевая сумка FUGGLER с леопардовым принтом и жёлтым ремнём"
+        },
+        {
+          "url": "https://mow-basket-cdn-22.geobasket.ru/vol10320/part1032059/1032059000/images/big/5.webp?picsUpdate=0",
+          "alt": "Леопардовая сумка FUGGLER на плече"
+        }
+      ]
+    },
+    {
+      "id": "wb-1115481299",
+      "wb_article": "1115481299",
+      "date": "2026-11-30",
+      "category": "Обувь",
+      "title": "Бежевые зимние ботинки на шнуровке",
+      "price": 2165,
+      "description": "Женские ботинки на шнуровке с рельефной подошвой. В карточке указан верх из полиуретана.",
+      "stylist": "Носи с прямыми джинсами и коротким пуховиком. Подверни джинсы один раз, чтобы оставались видны верх ботинка и шнуровка.",
+      "url": "https://www.wildberries.ru/catalog/1115481299/detail.aspx",
+      "photos": [
+        {
+          "url": "https://basket-43.wbbasket.ru/vol11154/part1115481/1115481299/images/big/1.webp?picsUpdate=0",
+          "alt": "Бежевая пара зимних ботинок на шнуровке"
+        },
+        {
+          "url": "https://basket-43.wbbasket.ru/vol11154/part1115481/1115481299/images/big/3.webp?picsUpdate=0",
+          "alt": "Бежевые зимние ботинки на ногах"
+        }
+      ]
+    },
+    {
+      "id": "wb-1272610643",
+      "wb_article": "1272610643",
+      "date": "2026-11-30",
+      "category": "Обувь",
+      "title": "Коричневые кроссовки GKTINOO",
+      "price": 4229,
+      "description": "Женские кроссовки со светлыми шнурками и контрастной подошвой. В карточке указан верх из натуральной кожи.",
+      "stylist": "Сочетай с синими джинсами до щиколотки и молочной футболкой. Светлый верх повторит цвет шнурков и подошвы.",
+      "url": "https://www.wildberries.ru/catalog/1272610643/detail.aspx",
+      "photos": [
+        {
+          "url": "https://basket-45.wbbasket.ru/vol12726/part1272610/1272610643/images/big/1.webp?picsUpdate=0",
+          "alt": "Пара коричневых кроссовок GKTINOO со светлыми шнурками"
+        },
+        {
+          "url": "https://basket-45.wbbasket.ru/vol12726/part1272610/1272610643/images/big/6.webp?picsUpdate=0",
+          "alt": "Коричневые кроссовки GKTINOO на ногах"
+        }
+      ]
+    },
+    {
+      "id": "wb-1009692761",
+      "wb_article": "1009692761",
+      "date": "2026-11-30",
+      "category": "Бижутерия",
+      "title": "Светлая брошь «Кленовый лист»",
+      "price": 438,
+      "description": "Брошь в форме кленового листа со светлыми вставками и серебристым контуром. В карточке указаны ракушка и металл.",
+      "stylist": "Закрепи на лацкане графитового пальто или на плотном однотонном шарфе. Светлые вставки хорошо читаются на тёмной ткани.",
+      "url": "https://www.wildberries.ru/catalog/1009692761/detail.aspx",
+      "photos": [
+        {
+          "url": "https://basket-41.wbbasket.ru/vol10096/part1009692/1009692761/images/big/1.webp?picsUpdate=0",
+          "alt": "Светлая брошь в форме кленового листа в руке"
+        },
+        {
+          "url": "https://basket-41.wbbasket.ru/vol10096/part1009692/1009692761/images/big/6.webp?picsUpdate=0",
+          "alt": "Светлая брошь в форме кленового листа на тёмном фоне"
+        }
+      ]
+    },
+    {
+      "id": "wb-1379817867",
+      "wb_article": "1379817867",
+      "date": "2026-11-30",
+      "category": "Бижутерия",
+      "title": "Синие серьги-капли с бисером",
+      "price": 442,
+      "description": "Объёмные серьги-капли с синим акриловым бисером. В карточке указан вариант Style 1.",
+      "stylist": "Надень с белой рубашкой или молочным жакетом и убери волосы за уши. Серьги добавят цвет без дополнительных ярких украшений.",
+      "url": "https://www.wildberries.ru/catalog/1379817867/detail.aspx",
+      "photos": [
+        {
+          "url": "https://basket-46.wbbasket.ru/vol13798/part1379817/1379817867/images/big/1.webp?picsUpdate=0",
+          "alt": "Пара синих серёг-капель с бисером"
+        },
+        {
+          "url": "https://basket-46.wbbasket.ru/vol13798/part1379817/1379817867/images/big/3.webp?picsUpdate=0",
+          "alt": "Синяя серьга-капля с бисером на ухе"
+        }
+      ]
+    },
     {
       "id": "wb-1034761496",
       "wb_article": "1034761496",
