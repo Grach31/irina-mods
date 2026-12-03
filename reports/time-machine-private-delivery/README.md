@@ -1,5 +1,8 @@
 # Time Machine — приватная доставка PH9873
 
+GCC: [grach-control-center#38](https://github.com/Grach31/grach-control-center/pull/38).
+My Space: [irina-mods#48](https://github.com/Grach31/irina-mods/pull/48).
+
 Изолированный стенд, без рабочего Supabase, без OpenRouter и без публикации.
 Карточка собрана из уже проверенного материала PH9873 и утверждённых
 редакционных вариантов; новый ИИ-запрос не выполнялся.
