@@ -41,7 +41,7 @@ My Space: [irina-mods#48](https://github.com/Grach31/irina-mods/pull/48).
 
 ## Команды
 
-GCC: `test_time_machine_delivery` — 8/8, `test_time_machine_rls` — 4/4;
+GCC: `test_time_machine_delivery` — 7/7, `test_time_machine_rls` — 4/4;
 полный набор — 682 теста, 4 предсуществующих FAIL `test_panel_process_job`,
 14 пропусков.
 
