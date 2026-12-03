@@ -34,6 +34,8 @@ My Space: [irina-mods#48](https://github.com/Grach31/irina-mods/pull/48).
 
 GCC: `python -m unittest test_time_machine_delivery` — 6/6;
 полный набор — 666 тестов, 4 предсуществующих FAIL `test_panel_process_job`.
+GitHub Core regression на коде GCC `969ab58ad50cabe3ec91209464212e8195210cfa` —
+[успешно на ubuntu-24.04 и windows-latest](https://github.com/Grach31/grach-control-center/actions/runs/47206601511).
 
 My Space: `python -m unittest discover -s tests` — 31/31;
 `node --test tests/private-history.test.mjs` — 6/6;
