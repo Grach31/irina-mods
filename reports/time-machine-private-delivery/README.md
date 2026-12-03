@@ -18,8 +18,17 @@ My Space: [irina-mods#48](https://github.com/Grach31/irina-mods/pull/48).
 - Обратное чтение: оба объекта прочитаны заново, SHA-256 и точные байты совпали.
 - Повторная доставка: `already_private`, 0 новых записей, одна запись
   `time_machine_deliveries`.
+- Запись в Storage (`storage_confirmed=true`) и отображение
+  (`myspace_display=unconfirmed`) разделены; подтверждённое отображение не
+  заявляется.
 - Посторонний читатель без политики бакета: отказ, карточка не загружена.
+- Выход из аккаунта во время загрузки: reader закрыт, Blob URL освобождён,
+  приватный кеш и DOM очищены, поздний ответ отброшен.
+- Лицензия `CC0 1.0` показана вместе с источником и кредитом.
 - Публичный каталог `style-time-machine.json` не изменялся.
+- Реальная RLS-проверка на изолированном Supabase **заблокирована**: нет
+  проекта, `supabase`/`psql`/Docker и доступа к стенду. Рабочий Supabase не
+  изменялся; политики приведены к уровню Moda статически.
 
 ## Файлы
 
@@ -32,18 +41,18 @@ My Space: [irina-mods#48](https://github.com/Grach31/irina-mods/pull/48).
 
 ## Команды
 
-GCC: `python -m unittest test_time_machine_delivery` — 6/6;
-полный набор — 666 тестов, 4 предсуществующих FAIL `test_panel_process_job`.
-GitHub Core regression на коде GCC `969ab58ad50cabe3ec91209464212e8195210cfa` —
-[успешно на ubuntu-24.04 и windows-latest](https://github.com/Grach31/grach-control-center/actions/runs/47206601511).
+GCC: `test_time_machine_delivery` — 8/8, `test_time_machine_rls` — 4/4;
+полный набор — 682 теста, 4 предсуществующих FAIL `test_panel_process_job`,
+14 пропусков.
 
 My Space: `python -m unittest discover -s tests` — 31/31;
 `node --test tests/private-history.test.mjs` — 6/6;
-`node --test tests/*.test.mjs` — 100 тестов, 88 pass, 12 средозависимых FAIL,
-идентичных базе `main` на Node 26 (`.ts`-импорт внутри `vm`).
+`node tests/private-history-dom.cjs` и `node tests/history-license-dom.cjs` —
+PASS; `node --test tests/*.test.mjs` — 100 тестов, 88 pass, 12 средозависимых
+FAIL, идентичных базе `main` на Node 26 (`.ts`-импорт внутри `vm`).
 
 ## Откат
 
-Удалить три политики `myspace_private_history_*`, при необходимости удалить
-объекты `history/`, вернуть предыдущий SHA GCC. Бакет, Moda-черновики и
-публичный каталог не затрагиваются.
+Удалить три политики `time_machine_*` (и старые `myspace_private_history_*`,
+если применялись), при необходимости удалить объекты `history/`, вернуть
+предыдущий SHA GCC. Бакет, Moda-черновики и публичный каталог не затрагиваются.
