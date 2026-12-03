@@ -9,6 +9,11 @@
 -- Apply this file on the isolated stand only after approval. It is not
 -- executed by GCC and is not applied by this branch.
 
+-- The file is rerunnable: it replaces only its own three policies.
+drop policy if exists "myspace_private_history_owner_read" on storage.objects;
+drop policy if exists "myspace_private_history_publisher_read" on storage.objects;
+drop policy if exists "myspace_private_history_publisher_insert" on storage.objects;
+
 -- Owner: the same Supabase Auth user that already reads private Moda drafts.
 create policy "myspace_private_history_owner_read"
 on storage.objects for select to authenticated
