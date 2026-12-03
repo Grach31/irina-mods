@@ -1,0 +1,47 @@
+{
+  "schema_version": 1,
+  "mode": "private_history",
+  "id": "paris-le-bon-marche-fashion-show-1925",
+  "publication_allowed": false,
+  "publication_status": "unpublished",
+  "rights_verified": true,
+  "title": "Показ в чайном салоне Le Bon Marché",
+  "year": 1925,
+  "period": "7-й округ Парижа",
+  "description": "В 1925 году в парижском универмаге Le Bon Marché прошёл показ мод. Одежду представляли прямо в чайном салоне магазина.",
+  "then": "На обороте фотографии от руки записано, где и когда прошёл показ. Музей датирует сам кадр тем же годом.",
+  "now": "Сегодня снимок хранится в Музее Карнавале. Имя фотографа в архивной записи не указано.",
+  "category": "Модные показы",
+  "source_url": "https://www.parismuseescollections.paris.fr/fr/musee-carnavalet/oeuvres/interieur-du-magasin-le-bon-marche-defile-de-mode-avec-mannequins-femmes",
+  "archive": "Musée Carnavalet, Histoire de Paris",
+  "archive_id": "PH9873",
+  "place": "7-й округ Парижа",
+  "photographer": "Неизвестен",
+  "photo_year": 1925,
+  "event_date": {
+    "start": "1925",
+    "end": "1925",
+    "precision": "year"
+  },
+  "photos": [
+    {
+      "url": "https://apicollections.parismusees.paris.fr/sites/default/files/styles/4k/collections/atoms/images/CAR/lpdp_85710-12.jpg?itok=hxLqR1Ft",
+      "caption": "Le Bon Marché, 1925 · PH9873",
+      "source_url": "https://www.parismuseescollections.paris.fr/fr/musee-carnavalet/oeuvres/interieur-du-magasin-le-bon-marche-defile-de-mode-avec-mannequins-femmes",
+      "credit": "CC0 Paris Musées / Musée Carnavalet - Histoire de Paris",
+      "license": "https://creativecommons.org/publicdomain/zero/1.0/"
+    }
+  ],
+  "license": "https://creativecommons.org/publicdomain/zero/1.0/",
+  "credit": "CC0 Paris Musées / Musée Carnavalet - Histoire de Paris",
+  "original_sha256": "d461329b06befa2794b94f4a361b422e922afff68f9c69fd255cbf5ef0e1ec0e",
+  "original_object": "history/paris-le-bon-marche-fashion-show-1925/d461329b06befa2794b94f4a361b422e922afff68f9c69fd255cbf5ef0e1ec0e.jpg",
+  "original_width": 480,
+  "original_height": 320,
+  "original_bytes": 3026,
+  "evidence_sha256": "f383b7ec817acadf85e7c74e0664d861f72f688aa2f514a2d007a7f673d73dfb",
+  "card_sha256": "5e9068c3fb0f4e24abdfe716ca7aa5aa05e6fb8dec5f136077d40fb3a033758b",
+  "collected_at": "2026-12-03T19:48:00+00:00",
+  "added_at": "2026-12-03",
+  "added_at_source": "archive_catalog"
+}

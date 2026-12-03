@@ -1,0 +1,34 @@
+{
+  "first": {
+    "schema_version": 1,
+    "status": "private_delivered",
+    "external_writes": true,
+    "bucket": "myspace-moda-drafts",
+    "prefix": "history",
+    "id": "paris-le-bon-marche-fashion-show-1925",
+    "original_sha256": "1a314a2fb8761ff4dd4db40d5f5843e10700accc1042dbd92c63054a4b3e0cef",
+    "manifest_sha256": "5590d66dde5f70282b2aae19feb15eaa75b6695c356bba3ac9748623cb2c1ca1",
+    "verified_objects": 2,
+    "readback": "sha256_verified",
+    "publication_allowed": false,
+    "publication_status": "unpublished",
+    "myspace_ui_verified": false
+  },
+  "second": {
+    "schema_version": 1,
+    "status": "already_private",
+    "external_writes": false,
+    "bucket": "myspace-moda-drafts",
+    "prefix": "history",
+    "id": "paris-le-bon-marche-fashion-show-1925",
+    "original_sha256": "1a314a2fb8761ff4dd4db40d5f5843e10700accc1042dbd92c63054a4b3e0cef",
+    "manifest_sha256": "5590d66dde5f70282b2aae19feb15eaa75b6695c356bba3ac9748623cb2c1ca1",
+    "verified_objects": 2,
+    "readback": "sha256_verified",
+    "publication_allowed": false,
+    "publication_status": "unpublished",
+    "myspace_ui_verified": false
+  },
+  "writes": 2,
+  "records": 1
+}

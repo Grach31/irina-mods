@@ -1,0 +1,80 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import vm from 'node:vm';
+import {webcrypto} from 'node:crypto';
+import {createPrivateHistoryReader,validateHistoryManifest} from '../miniapp/private-history.mjs';
+
+if(!globalThis.crypto)globalThis.crypto=webcrypto;
+const network=fs.readFileSync(new URL('../miniapp/network.js',import.meta.url),'utf8');
+const {msDeadline:deadline}=vm.runInNewContext(network+'\n;({msDeadline})',{AbortController,DOMException,setTimeout,clearTimeout});
+const photo=fs.readFileSync(new URL('./fixtures/history/history-original.jpg',import.meta.url));
+const manifest=JSON.parse(fs.readFileSync(new URL('./fixtures/history/history-manifest.json',import.meta.url),'utf8'));
+
+function fake({deny=false,repeat=false,alterImage=false,alterManifest=null}={}){
+ const objects=new Map();
+ objects.set('history/'+manifest.id+'/manifest.json',new Blob([JSON.stringify(alterManifest||manifest)],{type:'application/json'}));
+ objects.set(manifest.original_object,new Blob([alterImage?Uint8Array.of(255,216,255,1):photo],{type:'image/jpeg'}));
+ const store={
+  async list(prefix){
+   if(deny)return {error:{message:'permission denied'}};
+   if(prefix==='history'){const row={name:manifest.id};return {data:repeat?[row,row]:[row]}}
+   return {data:[...objects.keys()].filter(path=>path.startsWith(prefix+'/')).map(path=>({name:path.slice(prefix.length+1)}))};
+  },
+  async download(path,_options,{cache}){assert.equal(cache,'no-store');return objects.has(path)?{data:objects.get(path)}:{error:{message:'missing'}}}
+ };
+ const client={storage:{from(name){assert.equal(name,'myspace-moda-drafts');return store}}};
+ return {objects,client};
+}
+
+test('owner reads the private history card and the exact original photo',async()=>{
+ const s=fake(),reader=createPrivateHistoryReader(s.client,deadline),[row]=await reader.load();
+ assert.equal(row.privatePreview,true);assert.equal(row.id,manifest.id);
+ assert.equal(row.privateOriginal.hash,manifest.original_sha256);
+ assert.equal(row.photos[0].url,manifest.photos[0].url);
+ const handle=await reader.photo(row);
+ assert.equal(handle.blob.size,photo.length);
+ assert.match(handle.url,/^blob:/);
+ assert.ok((await fetch(handle.url)).ok);
+ reader.close();await assert.rejects(fetch(handle.url));
+});
+
+test('a stranger without bucket policy sees no private history card',async()=>{
+ const s=fake({deny:true}),reader=createPrivateHistoryReader(s.client,deadline);
+ await assert.rejects(reader.load(),/Private history unavailable/);
+ reader.close();
+});
+
+test('an altered original photo is rejected by SHA-256 before display',async()=>{
+ const s=fake({alterImage:true}),reader=createPrivateHistoryReader(s.client,deadline),[row]=await reader.load();
+ await assert.rejects(reader.photo(row),/checksum mismatch/);
+ reader.close();
+});
+
+test('the committed manifest matches the owner reader contract',()=>{
+ const original=validateHistoryManifest(manifest,manifest.id);
+ assert.equal(original.hash,manifest.original_sha256);
+ assert.equal(original.bytes,photo.length);
+ assert.equal(manifest.mode,'private_history');
+ assert.equal(manifest.publication_allowed,false);
+ assert.equal(manifest.publication_status,'unpublished');
+});
+
+test('publication, mode and path substitutions are refused',()=>{
+ for(const bad of [
+  {publication_allowed:true},
+  {rights_verified:false},
+  {mode:'private_preview'},
+  {original_object:'drafts/../../photo.jpg'},
+  {original_object:'history/'+manifest.id+'/'+'a'.repeat(64)+'.jpg'},
+  {year:0},{photos:[]},{source_url:'http://example.com'},
+  {photos:[{...manifest.photos[0],license:'http://example.com'}]},
+ ])assert.throws(()=>validateHistoryManifest({...manifest,...bad},manifest.id),/private history/);
+});
+
+test('duplicate folder rows do not duplicate the card',async()=>{
+ const s=fake({repeat:true}),reader=createPrivateHistoryReader(s.client,deadline);
+ const rows=await reader.load();
+ assert.equal(rows.length,1);assert.equal(new Set(rows.map(row=>row.id)).size,1);
+ reader.close();
+});
