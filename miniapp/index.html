@@ -998,7 +998,8 @@ function msRenderEditorial(type,data){
   meta.textContent=baseMeta+(formatted?' · '+(item.added_at_source==='catalog_baseline'?'В каталоге с ':'Добавлено ')+formatted:'');
   const title=document.createElement('h2');title.textContent=item.title||'Без названия';
   const historyPhotos=type==='history'&&Array.isArray(item.photos)?item.photos.filter(photo=>typeof photo?.url==='string'&&/^https:\/\//.test(photo.url)):[];
-  const heroPhoto=historyPhotos.length?msHistoryFigure(historyPhotos[0],false):null;
+  const newsAlbum=type==='history'&&item.id==='style-time-machine-20261204-zarina-gatsiev';
+  const heroPhoto=historyPhotos.length?msHistoryFigure(newsAlbum?{...historyPhotos[0],caption:''}:historyPhotos[0],false):null;
   const lead=document.createElement('p');lead.textContent=item.summary||item.description||item.hook||'';
   const toggle=document.createElement('button');toggle.type='button';toggle.textContent='Подробнее ↓';toggle.setAttribute('aria-expanded','false');
   const detail=document.createElement('div');detail.className='myspace-idea-detail hidden';
@@ -1010,10 +1011,10 @@ function msRenderEditorial(type,data){
   }else{
    if(historyPhotos.length){
     const gallery=document.createElement('div');gallery.className='myspace-history-more';
-    (item.id==='style-time-machine-20261204-zarina-gatsiev'?historyPhotos.slice(1):historyPhotos).forEach(photo=>gallery.append(msHistoryFigure(photo,true)));
+    (newsAlbum?historyPhotos.slice(1):historyPhotos).forEach(photo=>gallery.append(msHistoryFigure(newsAlbum?{...photo,caption:'',credit:'',source_url:''}:photo,true)));
     detail.append(gallery);
    }
-   detail.append(msText('Тогда',item.then),msText('Сейчас',item.now));
+   if(!newsAlbum)detail.append(msText('Тогда',item.then),msText('Сейчас',item.now));
   }
   toggle.onclick=()=>{const expanded=!detail.classList.toggle('hidden');toggle.setAttribute('aria-expanded',String(expanded));toggle.textContent=expanded?'Свернуть ↑':'Подробнее ↓'};
   if(heroPhoto)card.append(heroPhoto);

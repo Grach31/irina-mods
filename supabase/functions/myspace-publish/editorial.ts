@@ -66,11 +66,16 @@ export function buildEditorial(space:string,item:any,override?:string){
  }else{
   if(!Array.isArray(item.photos)||!item.photos.length)throw Error('editorial_photo_required');
   photos=[...new Set<string>(item.photos.map((p:any)=>https(p.url)))];
+  if(item.id==='style-time-machine-20261204-zarina-gatsiev'){
+   text=[item.title,item.description].filter(Boolean).join('\n\n');
+   footer='<a href="'+escape(https(item.source_url))+'">Фото: '+escape(item.photos[0].credit)+'</a>';
+  }else{
   text=[item.title,[item.year,item.period].filter(Boolean).join(' · '),item.summary||item.description||item.hook,
    item.then&&'Тогда\n'+item.then,item.now&&'Сейчас\n'+item.now].filter(Boolean).join('\n\n');
   footer=item.photos.map((p:any)=>[p.caption&&escape(p.caption),p.source_url?'<a href="'+escape(https(p.source_url))+'">Источник: '+escape(p.credit||'Архив')+'</a>':p.credit&&escape(p.credit)].filter(Boolean).join('\n')).join('\n\n');
   if(item.source_url&&!item.photos.some((p:any)=>p.source_url===item.source_url))footer+='\n\n<a href="'+escape(https(item.source_url))+'">Источник материала</a>';
   if(item.photo_note)footer+='\n\n'+escape(item.photo_note);
+  }
  }
  if(photos.length>30)throw Error('too_many_images');
  const html=format(text,true)+'\n\n'+footer,plain=visibleCaption(html);

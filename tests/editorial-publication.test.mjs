@@ -124,3 +124,8 @@ test('Fashion removes byte-identical album images before revision and fails clos
  const broken=fixture({item:{...item,image_fallbacks:[{url:'https://brand.example/reserve.jpg',credit:'Бренд',source_url:news.url,rights:'publisher_preview_hotlink'}]},mode:'image403'});
  assert.equal((await broken.call('editorial_preview')).body.error,'media_download_failed');assert.equal(broken.get().sendCount,0);
 });
+
+test('The one-off ZARINA history publication preserves all eleven photos and the original description without repeated credits',()=>{
+ const item={...history,id:'style-time-machine-20261204-zarina-gatsiev',source_url:history.photos[0].source_url,photos:Array.from({length:11},(_,i)=>({...history.photos[0],url:'https://brand.example/'+i+'.jpg',caption:'Кадр '+i}))};
+ const p=buildEditorial('history',item);assert.equal(p.photos.length,11);assert.deepEqual(p.parts.map(x=>x.photos?.length),[10,1]);assert(p.plain.includes(item.description));assert(!p.plain.includes('Кадр '));assert.equal((p.plain.match(/Фото:/g)||[]).length,1);assert(!p.plain.includes('Тогда'));
+});
