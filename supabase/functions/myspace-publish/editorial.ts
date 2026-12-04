@@ -1,4 +1,4 @@
-import {downloadPublicationPhotos,convertPublicationWebp,normalizeTelegramPhoto,telegramRejection,visibleCaption} from './core.ts';
+import {downloadPublicationPhotos,convertPublicationWebp,telegramRejection,visibleCaption} from './core.ts';
 const escape=(s:unknown)=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]!));
 const https=(s:unknown)=>{try{const u=new URL(String(s));if(u.protocol==='https:'&&!u.username&&!u.password)return u.href}catch{}throw Error('editorial_photo_required')};
 export const editorialFiles:Record<string,string>={
@@ -109,11 +109,10 @@ export async function handleEditorial(b:any,c:Context){
    ?(url,init)=>fetcher(url,{...init,redirect:'error'})
    :fetcher;
   const convert=c.convertWebp||convertPublicationWebp;
-  const normalize=space==='history'&&id==='style-time-machine-20261204-zarina-gatsiev'?normalizeTelegramPhoto:undefined;
   let post:ReturnType<typeof buildEditorial>,photos:Awaited<ReturnType<typeof downloadPublicationPhotos>>;
   try{
    post=buildEditorial(space,item,space==='fashion'?b.text:undefined);
-   photos=await downloadPublicationPhotos(post.photos,mediaFetcher,convert,normalize,normalize?new Set([post.photos[0]]):undefined);
+   photos=await downloadPublicationPhotos(post.photos,mediaFetcher,convert);
   }catch(e){
    const code=String((e as Error).message);
    if(space!=='fashion'||item.photos!==undefined||!['editorial_photo_required','media_download_failed','media_format_invalid','media_size_invalid'].includes(code))throw e;
