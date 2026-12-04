@@ -82,6 +82,17 @@ class DataContractTests(unittest.TestCase):
                     if name == 'fashion-daily':
                         self.assertIn(item['region'], ('ru', 'world'))
                         self.assertIsInstance(item['article_sections'], list)
+                        if 'photos' in item:
+                            self.assertIsInstance(item['photos'], list)
+                            self.assertTrue(1 <= len(item['photos']) <= 10)
+                            for photo in item['photos']:
+                                self.required(photo, ('url', 'alt', 'credit', 'source_url', 'rights'))
+                                self.https_url(photo['url'])
+                                self.https_url(photo['source_url'])
+                                self.assertEqual(photo['rights'], 'publisher_preview_hotlink')
+                            urls = [photo['url'] for photo in item['photos']]
+                            self.assertEqual(len(set(urls)), len(urls))
+                            self.assertEqual(item['image_url'], urls[0])
                         if item.get('image_url'):
                             self.https_url(item['image_url'])
                         elif not item.get('image'):

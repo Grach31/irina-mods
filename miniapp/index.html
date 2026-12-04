@@ -330,6 +330,7 @@ html,body{background:var(--ms-page);color:var(--ms-text)}
 .myspace-extra-list{display:grid;gap:14px}
 .myspace-idea h2{font:normal 27px Georgia,serif;margin:7px 0 10px}
 .myspace-idea p{font-size:13px;line-height:1.65;color:var(--ms-sub)}
+.myspace-idea[data-material-id="style-time-machine-20261204-zarina-gatsiev"] p{white-space:pre-line;overflow-wrap:anywhere}
 .myspace-idea-meta{font-size:10px;letter-spacing:1.5px;text-transform:uppercase;color:var(--ms-accent)}
 .myspace-idea button{border:1px solid var(--ms-line);border-radius:999px;padding:11px 16px;background:transparent;color:var(--ms-text);font-size:12px}
 .myspace-idea-detail{padding:14px 3px 0;border-top:1px solid var(--ms-line);margin-top:12px}
@@ -370,6 +371,17 @@ html,body{overscroll-behavior-y:none}
 .fashion-photo-refresh:focus-visible{outline:2px solid #b97759;outline-offset:2px}
 .fashion-artwork.has-photo small{z-index:2;color:#fff;text-shadow:0 1px 5px #000c;background:#0007;border-radius:4px;padding:5px 7px;max-width:88%}
 .fashion-article .fashion-artwork{height:clamp(210px,58vw,340px)}
+
+.fashion-gallery-track{display:flex;overflow-x:auto;scroll-snap-type:x mandatory;overscroll-behavior-x:contain;scrollbar-width:none;min-width:0}
+.fashion-gallery-track::-webkit-scrollbar{display:none}
+.fashion-gallery-slide{flex:0 0 100%;min-width:0;scroll-snap-align:start}
+.fashion-article .fashion-gallery-slide .fashion-artwork{height:clamp(280px,105vw,560px)}
+.fashion-article .fashion-gallery-slide .fashion-artwork img{object-fit:contain;background:var(--ms-card)}
+.fashion-gallery-controls{display:flex;align-items:center;justify-content:center;gap:18px;padding:8px 12px;color:var(--ms-text)}
+.fashion-gallery-controls button{border:1px solid var(--ms-line);border-radius:50%;background:transparent;color:inherit;width:36px;height:36px;font-size:23px;line-height:1;cursor:pointer}
+.fashion-gallery-controls button:disabled{opacity:.35}
+.fashion-gallery-count{font-size:12px;font-variant-numeric:tabular-nums}
+
 
 /* Align Moda filter controls with Fashion Daily's premium editorial palette. */
 #modaShell .tabs{gap:9px;scrollbar-width:none;padding:2px 0 16px}
@@ -1039,7 +1051,8 @@ function msRenderEditorial(type,data){
   meta.textContent=(item.privatePreview?'Приватный черновик · ':'')+baseMeta+(formatted?' · '+(item.added_at_source==='catalog_baseline'?'В каталоге с ':'Добавлено ')+formatted:'');
   const title=document.createElement('h2');title.textContent=item.title||'Без названия';
   const historyPhotos=type==='history'&&Array.isArray(item.photos)?item.photos.filter(photo=>typeof photo?.url==='string'&&(photo.private===true||/^(?:https|blob):/.test(photo.url))):[];
-  const heroPhoto=historyPhotos.length?msHistoryFigure(historyPhotos[0],false):null;
+  const newsAlbum=type==='history'&&item.id==='style-time-machine-20261204-zarina-gatsiev';
+  const heroPhoto=historyPhotos.length?msHistoryFigure(newsAlbum?{...historyPhotos[0],caption:''}:historyPhotos[0],false):null;
   const lead=document.createElement('p');lead.textContent=item.summary||item.description||item.hook||'';
   const toggle=document.createElement('button');toggle.type='button';toggle.textContent='Подробнее ↓';toggle.setAttribute('aria-expanded','false');
   const detail=document.createElement('div');detail.className='myspace-idea-detail hidden';
@@ -1051,10 +1064,10 @@ function msRenderEditorial(type,data){
   }else{
    if(historyPhotos.length){
     const gallery=document.createElement('div');gallery.className='myspace-history-more';
-    historyPhotos.forEach(photo=>gallery.append(msHistoryFigure(photo,true)));
+    (newsAlbum?historyPhotos.slice(1):historyPhotos).forEach(photo=>gallery.append(msHistoryFigure(newsAlbum?{...photo,caption:'',credit:'',source_url:''}:photo,true)));
     detail.append(gallery);
    }
-   detail.append(msText('Тогда',item.then),msText('Сейчас',item.now));
+   if(!newsAlbum)detail.append(msText('Тогда',item.then),msText('Сейчас',item.now));
   }
   toggle.onclick=()=>{const expanded=!detail.classList.toggle('hidden');toggle.setAttribute('aria-expanded',String(expanded));toggle.textContent=expanded?'Свернуть ↑':'Подробнее ↓'};
   if(heroPhoto)card.append(heroPhoto);
@@ -1378,6 +1391,36 @@ const fashionArt=(d,eager=false)=>{
  const fallback='<strong>'+label+'</strong><small>'+(source?'Загружаю фото…':'Fashion Daily · редакционная обложка')+'</small>';
  return '<div class="fashion-artwork"'+(source?' data-photo-credit="'+credit+'" data-photo-candidates="'+escapeHtml(JSON.stringify(candidates))+'"':'')+'>'+(source?'<img data-news-photo src="'+escapeHtml(source)+'" alt="'+escapeHtml(String(d.image_alt||d.title||d.brand||'Фото к новости'))+'" loading="'+(eager?'eager':'lazy')+'" decoding="async" referrerpolicy="no-referrer">':'')+fallback+'</div>';
 };
+
+function fashionAlbumPhotos(item){
+ if(!Array.isArray(item.photos)||item.photos.length<1||item.photos.length>10)return [];
+ const seen=new Set(),photos=[];
+ for(const p of item.photos){
+  const url=fashionSafeUrl(p?.url),source=fashionSafeUrl(p?.source_url);
+  if(!url||!source||p.rights!=='publisher_preview_hotlink'||typeof p.credit!=='string'||!p.credit.trim())return [];
+  if(seen.has(url))continue;seen.add(url);photos.push({...p,url,source_url:source});
+ }
+ return photos;
+}
+function fashionAlbumArt(item,photo,eager){
+ return fashionArt({...item,image:null,image_url:photo.url,image_alt:photo.alt||item.title,image_credit:photo.credit,image_source_url:photo.source_url,image_fallbacks:[]},eager);
+}
+function fashionArticlePhotos(item){
+ const photos=fashionAlbumPhotos(item);
+ if(!photos.length)return fashionArt(item,true);
+ if(photos.length===1)return fashionAlbumArt(item,photos[0],true);
+ return '<div class="fashion-gallery"><div class="fashion-gallery-track" tabindex="0" role="region" aria-label="Фотографии новости">'+photos.map((p,i)=>'<div class="fashion-gallery-slide">'+fashionAlbumArt(item,p,i===0)+'</div>').join('')+'</div><div class="fashion-gallery-controls"><button type="button" class="fashion-gallery-prev" aria-label="Предыдущая фотография">‹</button><span class="fashion-gallery-count" aria-live="polite">1/'+photos.length+'</span><button type="button" class="fashion-gallery-next" aria-label="Следующая фотография">›</button></div></div>';
+}
+function fashionBindGallery(card){
+ const gallery=card.querySelector('.fashion-gallery');if(!gallery)return;
+ const track=gallery.querySelector('.fashion-gallery-track'),slides=Array.from(track.children),prev=gallery.querySelector('.fashion-gallery-prev'),next=gallery.querySelector('.fashion-gallery-next'),count=gallery.querySelector('.fashion-gallery-count');
+ const current=()=>Math.min(slides.length-1,Math.max(0,Math.round(track.scrollLeft/(track.clientWidth||1))));
+ const sync=()=>{const i=current();count.textContent=(i+1)+'/'+slides.length;prev.disabled=i===0;next.disabled=i===slides.length-1};
+ const go=delta=>track.scrollTo({left:Math.max(0,Math.min(slides.length-1,current()+delta))*track.clientWidth,behavior:'smooth'});
+ prev.onclick=()=>go(-1);next.onclick=()=>go(1);track.addEventListener('scroll',sync,{passive:true});
+ track.addEventListener('keydown',e=>{if(e.key==='ArrowLeft'||e.key==='ArrowRight'){e.preventDefault();go(e.key==='ArrowRight'?1:-1)}});
+ sync();
+}
 function fashionWatchImages(root){
  root.querySelectorAll('img[data-news-photo]').forEach(img=>{
   if(img.dataset.photoBound)return;
@@ -1434,7 +1477,8 @@ function fashionCard(item,eager=false){
  const url=fashionSafeUrl(item.url);
  if(!url||!item.title||!item.summary||!item.id)return null;
  const button=document.createElement('button');button.type='button';button.className='fashion-story';button.dataset.region=item.region||'world';
- button.innerHTML=fashionArt(item,eager)+'<div class="fashion-story-body"><div class="fashion-story-meta">'+escapeHtml(item.category||'Мода')+' · '+escapeHtml(item.source||'Источник')+' · '+fashionDate(item.date)+'</div><h2>'+escapeHtml(item.title)+'</h2><p>'+escapeHtml(item.summary)+'</p><div class="fashion-story-more">Читать обзор →</div></div>';
+ const album=fashionAlbumPhotos(item);
+ button.innerHTML=(album.length?fashionAlbumArt(item,album[0],eager):fashionArt(item,eager))+'<div class="fashion-story-body"><div class="fashion-story-meta">'+escapeHtml(item.category||'Мода')+' · '+escapeHtml(item.source||'Источник')+' · '+fashionDate(item.date)+'</div><h2>'+escapeHtml(item.title)+'</h2><p>'+escapeHtml(item.summary)+'</p><div class="fashion-story-more">Читать обзор →</div></div>';
  fashionWatchImages(button);button.onclick=()=>fashionOpen(item);
  return button;
 }
@@ -1461,11 +1505,11 @@ function fashionOpen(item){
  const detail=Array.isArray(item.article_sections)&&item.article_sections.length?
  item.article_sections.filter(x=>x&&typeof x==='object').slice(0,12):
  [{heading:'Что произошло',paragraphs:Array.isArray(item.details)?item.details.slice(0,8):[]}];
- card.innerHTML=fashionArt(item,true)+'<div class="fashion-article-body"><div class="byline">'+escapeHtml(item.category||'Мода')+' / '+escapeHtml(item.source||'Источник')+' / '+fashionDate(item.date)+'</div><h2>'+escapeHtml(item.title)+'</h2><p><strong>'+escapeHtml(item.summary)+'</strong></p>'+detail.map(section=>'<section class="fashion-article-section">'+(section.heading?'<h3>'+escapeHtml(section.heading)+'</h3>':'')+(Array.isArray(section.paragraphs)?section.paragraphs:[]).slice(0,8).filter(p=>typeof p==='string').map(p=>'<p>'+escapeHtml(p)+'</p>').join('')+'</section>').join('')+
+ card.innerHTML=fashionArticlePhotos(item)+'<div class="fashion-article-body"><div class="byline">'+escapeHtml(item.category||'Мода')+' / '+escapeHtml(item.source||'Источник')+' / '+fashionDate(item.date)+'</div><h2>'+escapeHtml(item.title)+'</h2><p><strong>'+escapeHtml(item.summary)+'</strong></p>'+detail.map(section=>'<section class="fashion-article-section">'+(section.heading?'<h3>'+escapeHtml(section.heading)+'</h3>':'')+(Array.isArray(section.paragraphs)?section.paragraphs:[]).slice(0,8).filter(p=>typeof p==='string').map(p=>'<p>'+escapeHtml(p)+'</p>').join('')+'</section>').join('')+
  (item.why?'<div class="editor-note"><strong>Почему это важно</strong><p>'+escapeHtml(item.why)+'</p></div>':'')+
  '<a class="source-link" href="'+escapeHtml(url)+'" target="_blank" rel="noopener noreferrer">Полная статья на сайте '+escapeHtml(item.source||'источника')+' ↗</a>'+
  '<p class="fashion-rights">Подробный оригинальный пересказ на русском. Оригинальная публикация — по ссылке на источник.</p></div>';
- fashionWatchImages(card);editorialPublisher?.attach(card,'fashion',item.id);article.appendChild(card);editorialPublisher?.sync();
+ fashionWatchImages(card);editorialPublisher?.attach(card,'fashion',item.id);article.appendChild(card);fashionBindGallery(card);editorialPublisher?.sync();
  article.classList.remove('hidden');$('fashionBack').textContent='← К новостям';
  $('fashionSpace').scrollTop=0;
 }
