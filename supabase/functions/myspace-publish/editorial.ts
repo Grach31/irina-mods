@@ -25,15 +25,31 @@ function findsLink(value:unknown,article:unknown){
 }
 function chunks(s:string,max=3800){const out:string[]=[];let part='';for(const c of s){if(part.length+c.length>max){out.push(part);part=''}part+=c}if(part)out.push(part);return out}
 function format(s:string,first=false){if(!first)return escape(s);const n=s.indexOf('\n');return '<b>'+escape(n<0?s:s.slice(0,n))+'</b>'+(n<0?'':escape(s.slice(n)))}
+
+function fashionPhotos(item:any){
+ if(!Array.isArray(item.photos)||item.photos.length<1)throw Error('editorial_photo_required');
+ if(item.photos.length>10)throw Error('too_many_images');
+ const seen=new Set<string>(),photos:{url:string,credit:string,source_url:string}[]=[];
+ for(const p of item.photos){
+  if(p?.rights!=='publisher_preview_hotlink'||typeof p.credit!=='string'||!p.credit.trim())throw Error('editorial_photo_required');
+  const url=https(p.url),source_url=https(p.source_url);
+  if(seen.has(url))continue;seen.add(url);photos.push({url,credit:p.credit.trim(),source_url});
+ }
+ return photos;
+}
 export function buildEditorial(space:string,item:any,override?:string){
  if(!Object.hasOwn(editorialFiles,space)||!item?.title)throw Error('editorial_unavailable');
  let text:string,photos:string[],footer:string;
  if(space==='fashion'){
-  photos=[https(item.image_url||item.image&&('https://grach31.github.io/irina-mods/'+item.image))];
+  const album=item.photos===undefined?null:fashionPhotos(item);
+  photos=album?album.map(p=>p.url):[https(item.image_url||item.image&&('https://grach31.github.io/irina-mods/'+item.image))];
   text=override??(typeof item.telegram_text==='string'?item.telegram_text:[item.title,item.summary,item.why].filter(Boolean).join('\n\n'));
   if(!text.trim()||text.length>12000)throw Error('editorial_text_invalid');
   footer='<a href="'+escape(https(item.url))+'">Источник: '+escape(item.source||'Оригинал')+'</a>';
-  if(item.image_credit||item.image_source)footer+='\n<i>Фото: '+escape(item.image_credit||item.image_source)+'</i>';
+  if(album){
+   footer+='\n<i>Фото: '+escape([...new Set(album.map(p=>p.credit))].join('; '))+'</i>';
+   for(const source of new Set(album.map(p=>p.source_url)))if(source!==https(item.url))footer+='\n<a href="'+escape(source)+'">Источник фотографий</a>';
+  }else if(item.image_credit||item.image_source)footer+='\n<i>Фото: '+escape(item.image_credit||item.image_source)+'</i>';
   if(item._publication_fallback_source)footer+='\n<a href="'+escape(https(item._publication_fallback_source))+'">Источник фотографии</a>';
  }else if(space==='finds'){
   const url=findsLink(item.url,item.wb_article);
@@ -94,7 +110,7 @@ export async function handleEditorial(b:any,c:Context){
    photos=await downloadPublicationPhotos(post.photos,mediaFetcher,convert);
   }catch(e){
    const code=String((e as Error).message);
-   if(space!=='fashion'||!['editorial_photo_required','media_download_failed','media_format_invalid','media_size_invalid'].includes(code))throw e;
+   if(space!=='fashion'||item.photos!==undefined||!['editorial_photo_required','media_download_failed','media_format_invalid','media_size_invalid'].includes(code))throw e;
    let alternate:{post:ReturnType<typeof buildEditorial>,photos:Awaited<ReturnType<typeof downloadPublicationPhotos>>}|undefined;
    for(const fallback of (Array.isArray(item.image_fallbacks)?item.image_fallbacks:[]).slice(0,3)){
     if(fallback?.rights!=='publisher_preview_hotlink'||typeof fallback.credit!=='string'||!fallback.credit.trim())continue;
@@ -109,7 +125,15 @@ export async function handleEditorial(b:any,c:Context){
    if(!alternate)throw e;
    post=alternate.post;photos=alternate.photos;
   }
-  const fingerprints=await Promise.all(photos.map(async p=>{const h=await crypto.subtle.digest('SHA-256',new Uint8Array(p.bytes).buffer);return Array.from(new Uint8Array(h)).map(x=>x.toString(16).padStart(2,'0')).join('')}));
+  let fingerprints=await Promise.all(photos.map(async p=>{const h=await crypto.subtle.digest('SHA-256',new Uint8Array(p.bytes).buffer);return Array.from(new Uint8Array(h)).map(x=>x.toString(16).padStart(2,'0')).join('')}));
+  // Exact decoded/normalized media byte duplicates cannot reach the channel.
+  // Distinct crops and resized variants are filtered by the editorial image review.
+  if(space==='fashion'&&item.photos!==undefined&&new Set(fingerprints).size<fingerprints.length){
+   const keep=fingerprints.map((hash,i)=>fingerprints.indexOf(hash)===i);
+   const retained=new Set(post.photos.filter((_,i)=>keep[i]));
+   post=buildEditorial(space,{...item,photos:fashionPhotos(item).filter(p=>retained.has(p.url)).map(p=>({...p,rights:'publisher_preview_hotlink'}))},b.text);
+   photos=photos.filter((_,i)=>keep[i]);fingerprints=fingerprints.filter((_,i)=>keep[i]);
+  }
   const revision=await c.hash(JSON.stringify({item,parts:post.parts,fingerprints,version:1}));
   const status=(await c.db('myspace_editorial_publications?space=eq.'+space+'&source_id=eq.'+id+'&select=status,message_ids,error_code,next_part'))[0]||{status:'draft'};
   if(b.action==='editorial_preview')return result({...post,revision,status:status.status,message_ids:status.message_ids||[],next_part:status.next_part||0});

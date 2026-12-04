@@ -22,7 +22,7 @@ function fixture({item=news,space='fashion',mode='ok',convertWebp}={}){
  const fetcher=async(url,opts={})=>{
   url=String(url);
   if(url.startsWith('https://brand.example/')||url.startsWith('https://basket-01.wbbasket.ru/')){
-   if(space==='finds')assert.equal(opts.redirect,'error');photos++;if(mode==='image403'||(mode==='fallback'&&url===photo))return response({},403);if(mode==='webp'){const b=new Uint8Array(132);b.set(Buffer.from('RIFF'));b.set(Buffer.from('WEBP'),8);return new Response(b)}return new Response(new Uint8Array([255,216,255,...Array(197).fill(photoTail)]))}
+   if(space==='finds')assert.equal(opts.redirect,'error');photos++;if(mode==='image403'||(mode==='fallback'&&url===photo))return response({},403);if(mode==='webp'){const b=new Uint8Array(132);b.set(Buffer.from('RIFF'));b.set(Buffer.from('WEBP'),8);return new Response(b)}return new Response(new Uint8Array([255,216,255,...Array(197).fill(photoTail+(mode==='distinctAlbum'?Number(url.match(/(\d+)\.jpg$/)?.[1]||0):0))]))}
   if(url.includes('api.telegram.org/')){
    sendCount++;const method=url.split('/').at(-1);sends.push(method);
    if(method==='sendMessage'&&!failedOnce&&mode==='failSecond'){failedOnce=true;return response({ok:false,error_code:400,description:'Bad Request'},400)}
@@ -104,3 +104,23 @@ test('The optional Finds WebP converter prepares a JPEG while other publication 
 
 test('Fashion and history use the same WebP normalization before moderation',async()=>{for(const [space,item] of [['fashion',news],['history',history]]){let calls=0;const f=fixture({space,item,mode:'webp',convertWebp:async bytes=>{calls++;assert.equal(String.fromCharCode(...bytes.slice(8,12)),'WEBP');const jpg=new Uint8Array(132);jpg.set([255,216,255]);return jpg}});const p=await f.call('editorial_preview');assert.equal(p.status,200);assert.equal(calls,1);assert.equal(f.get().sendCount,0)}});
 test('Fashion uses only an attributed approved fallback and binds it to the preview',async()=>{const url='https://brand.example/fallback.jpg';const f=fixture({mode:'fallback',item:{...news,image_fallbacks:[{url,credit:'Official fallback',source_url:'https://brand.example/article',rights:'publisher_preview_hotlink'}]}});const p=await f.call('editorial_preview');assert.equal(p.status,200);assert.deepEqual(p.body.photos,[url]);assert(p.body.html.includes('Official fallback'));assert(!p.body.html.includes(news.image_credit));assert.equal(f.get().sendCount,0);const no=fixture({mode:'fallback',item:{...news,image_fallbacks:[{url,credit:'No rights',source_url:'https://brand.example/article'}]}});assert.equal((await no.call('editorial_preview')).body.error,'media_download_failed')});
+
+const fashionAlbum=Array.from({length:10},(_,i)=>({url:'https://brand.example/'+i+'.jpg',alt:'Кадр '+i,credit:'Бренд',source_url:news.url,rights:'publisher_preview_hotlink'}));
+test('Fashion Daily supports one to ten unique attributed photos; reserve photos are not album images',()=>{
+ const p=buildEditorial('fashion',{...news,photos:fashionAlbum,image_fallbacks:[{url:'https://brand.example/reserve.jpg'}]});
+ assert.equal(p.photos.length,10);assert.equal(p.parts.length,1);assert.equal(p.parts[0].photos.length,10);assert.equal((p.html.match(/Источник:/g)||[]).length,1);
+ assert.equal(buildEditorial('fashion',{...news,photos:[fashionAlbum[0],fashionAlbum[0]]}).photos.length,1);
+ assert.throws(()=>buildEditorial('fashion',{...news,photos:[...fashionAlbum,{...fashionAlbum[0],url:'https://brand.example/10.jpg'}]}),/too_many_images/);
+ assert.throws(()=>buildEditorial('fashion',{...news,photos:[{...fashionAlbum[0],rights:null}]}),/editorial_photo_required/);
+});
+test('Fashion album previews and sends all ten distinct photos in one media group only after confirmation',async()=>{
+ const f=fixture({item:{...news,photos:fashionAlbum},mode:'distinctAlbum'});
+ const p=await f.call('editorial_preview');assert.equal(p.status,200);assert.equal(p.body.photos.length,10);assert.equal(f.get().sendCount,0);
+ const sent=await f.call('editorial_publish',{revision:p.body.revision,text:p.body.text});assert.equal(sent.body.status,'published');assert.deepEqual(f.get().sends,['sendMediaGroup']);assert.equal(sent.body.message_ids.length,10);
+});
+test('Fashion removes byte-identical album images before revision and fails closed on broken albums',async()=>{
+ const item={...news,photos:fashionAlbum};const f=fixture({item});
+ const p=await f.call('editorial_preview');assert.equal(p.status,200);assert.equal(p.body.photos.length,1);assert.equal(f.get().sendCount,0);
+ const broken=fixture({item:{...item,image_fallbacks:[{url:'https://brand.example/reserve.jpg',credit:'Бренд',source_url:news.url,rights:'publisher_preview_hotlink'}]},mode:'image403'});
+ assert.equal((await broken.call('editorial_preview')).body.error,'media_download_failed');assert.equal(broken.get().sendCount,0);
+});

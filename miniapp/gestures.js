@@ -15,7 +15,7 @@ class MySpaceGestures {
   let nestedScroll=false;for(let p=el;p&&p!==c.scroller;p=p.parentElement){if(p.scrollTop>1&&p.scrollHeight>p.clientHeight){nestedScroll=true;break}}
   const t=e.touches[0];this.gesture={...c,x:t.clientX,y:t.clientY,at:Date.now(),target:el,
    eligible:c.refreshable&&c.scroller.scrollTop<=1&&!nestedScroll,axis:null,pulling:false,distance:0,
-   nestedHorizontal:!!el.closest('.gallery,.fashion-tags,.oura-switch,.oura-chartbox,.tabs,.cycle-day-scroll,.myspace-themes'),
+   nestedHorizontal:!!el.closest('.gallery,.fashion-gallery-track,.fashion-tags,.oura-switch,.oura-chartbox,.tabs,.cycle-day-scroll,.myspace-themes'),
    fromLeft:t.clientX<=34,fromRight:t.clientX>=c.width-34};
  }
  move(e){
