@@ -27,6 +27,8 @@ jobs:
           node tests/notifications-dom.cjs
           node tests/refresh-dom.cjs
           node tests/editorial-publish-dom.cjs
+          node tests/private-history-dom.cjs
+          node tests/history-license-dom.cjs
       - run: npx playwright install --with-deps chromium webkit
       - name: Generate local PWA icons
         run: |

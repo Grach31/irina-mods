@@ -688,6 +688,9 @@ const ownerId='9983fe8e-9a69-4ed5-b8ec-f8e056c2f280';
 let pwaSession='';
 let pwaModerator=false;
 let readonly=true;
+let privateHistoryEpoch=0;
+let privateHistoryReader=null,privateHistoryPhotos=new Map();
+let msEditorialCache={},msEditorialLoading={};
 // Migrate old Supabase password sessions without forcing another login.
 try{const old=localStorage.getItem('myspace.passkey.auth');if(old&&!localStorage.getItem('myspace.auth.v1'))localStorage.setItem('myspace.auth.v1',old);localStorage.removeItem('myspace.passkey.auth')}catch(e){}
 let authClientPromise=null,authSessionRequest=null;
@@ -732,6 +735,7 @@ async function activatePasswordSession(session){
  const exchanged=await pwaApi({action:'session_exchange',access_token:session.access_token});
  if(typeof exchanged.token!=='string'||!exchanged.token)return false;
  pwaSession=exchanged.token;pwaModerator=exchanged.can_moderate===true;readonly=!pwaModerator;
+ resetPrivateHistory();
  try{localStorage.removeItem(logoutMarker)}catch{}
  showPwaGate(false);return true;
 }
@@ -799,10 +803,19 @@ $('settingsLogout').onclick=async()=>{
  finally{button.disabled=false}
 };
 let authScope=new AbortController();
+function resetPrivateHistory(){
+ privateHistoryEpoch++;
+ try{privateHistoryReader?.close()}catch{}
+ privateHistoryReader=null;
+ try{for(const value of privateHistoryPhotos.values())value.release()}catch{}
+ privateHistoryPhotos=new Map();
+ try{msEditorialCache.history=null;delete msEditorialLoading.history}catch{}
+ const root=document.getElementById('historyItems');if(root)root.replaceChildren();
+}
 function endLocalSession(){
  pwaSession='';pwaModerator=false;readonly=true;authScope.abort();authScope=new AbortController();
- notices?.reset();resetModa();editorialPublisher?.reset();
- ouraSelectedDate=null;renderOura({});ouraLive=null;setValue('ouraDate','—');setValue('ouraStatus','');
+ notices?.reset();resetModa();editorialPublisher?.reset();resetPrivateHistory();
+ ouraSelectedDate=null;renderOura({});ouraLive=null;setValue('ouraDate','-');setValue('ouraStatus','');
  authenticatedSpace='hub';showSpace('hub');showPwaGate(true);
 }
 const msLastSpaceKey='myspace.last-space.v1';
@@ -879,7 +892,36 @@ for(const name of ['reels','trends','history']){
  $(openId).onclick=()=>showSpace(name);
 }
 const msEditorialMap={reels:{path:'reels-studio.json',container:'reelsItems'},trends:{path:'trend-radar.json',container:'trendsItems'},history:{path:'style-time-machine.json',container:'historyItems'}};
-let msEditorialCache={};
+async function msLoadPrivateHistory(){
+ if(!mayReadPrivate())return [];
+ const epoch=privateHistoryEpoch,current=()=>epoch===privateHistoryEpoch&&mayReadPrivate();
+ const next=new Map(),fresh=[];
+ try{
+  if(!privateHistoryReader){
+   const [mod,client]=await Promise.all([msDeadline(()=>import('./private-history.mjs?v=20261204-history'),6000),authClient()]);
+   if(!current())throw Error('session_changed');
+   privateHistoryReader=mod.createPrivateHistoryReader(client,msDeadline);
+  }
+  const rows=await privateHistoryReader.load();
+  if(!current())throw Error('session_changed');
+  const out=[];
+  for(const row of rows){
+   const key=row.id+'@'+row.revision;
+   let photo=privateHistoryPhotos.get(key);
+   if(!photo){
+    const handle=await privateHistoryReader.photo(row);
+    if(!current()){handle.release();throw Error('session_changed')}
+    photo={url:handle.url,release:handle.release};fresh.push(photo);
+   }
+   next.set(key,photo);
+   out.push({...row,...(photo.url?{photos:row.photos.map((value,index)=>index===0?{...value,url:photo.url,private:true}:value)}:{})});
+  }
+  if(!current())throw Error('session_changed');
+  for(const [key,value] of privateHistoryPhotos)if(!next.has(key))value.release();
+  privateHistoryPhotos=next;
+  return out;
+ }catch{for(const photo of fresh)photo.release();return []}
+}
 function msText(label,value){
  const wrap=document.createElement('div'),head=document.createElement('strong'),p=document.createElement('p');
  head.textContent=label;p.textContent=String(value||'');wrap.append(head,p);return wrap;
@@ -889,6 +931,13 @@ function msBulletList(title,values){
  head.textContent=title;wrap.append(head);
  for(const value of values||[]){const li=document.createElement('li');li.textContent=String(value);ul.append(li)}
  wrap.append(ul);return wrap;
+}
+function msLicenseLabel(value){
+ const known={'https://creativecommons.org/publicdomain/zero/1.0/':'CC0 1.0',
+  'https://creativecommons.org/licenses/by/4.0/':'CC BY 4.0',
+  'https://creativecommons.org/licenses/by-sa/4.0/':'CC BY-SA 4.0',
+  'https://creativecommons.org/licenses/by-nc/4.0/':'CC BY-NC 4.0'};
+ return known[value]||'Открытая лицензия';
 }
 function msHistoryFigure(photo,large){
  const figure=document.createElement('figure');figure.className=large?'myspace-history-photo large':'myspace-history-photo';
@@ -903,6 +952,10 @@ function msHistoryFigure(photo,large){
  if(photo.source_url&&/^https:\/\//.test(photo.source_url)){
   const a=document.createElement('a');a.href=photo.source_url;a.target='_blank';a.rel='noopener noreferrer';
   a.textContent='Источник: '+(photo.credit||'Архив');figure.append(a);
+ }
+ if(photo.license&&/^https:\/\//.test(photo.license)){
+  const lic=document.createElement('a');lic.href=photo.license;lic.target='_blank';lic.rel='noopener noreferrer';
+  lic.textContent='Лицензия: '+msLicenseLabel(photo.license);figure.append(lic);
  }
  return figure;
 }
@@ -995,9 +1048,9 @@ function msRenderEditorial(type,data){
   const baseMeta=type==='history'?(item.year+' · '+(item.period||'')):(item.category||item.format||'Редакция');
   const added=String(item.added_at||item.created_at||'').slice(0,10);
   const formatted=/^\\d{4}-\\d{2}-\\d{2}$/.test(added)?added.slice(8,10)+'.'+added.slice(5,7)+'.'+added.slice(0,4):'';
-  meta.textContent=baseMeta+(formatted?' · '+(item.added_at_source==='catalog_baseline'?'В каталоге с ':'Добавлено ')+formatted:'');
+  meta.textContent=(item.privatePreview?'Приватный черновик · ':'')+baseMeta+(formatted?' · '+(item.added_at_source==='catalog_baseline'?'В каталоге с ':'Добавлено ')+formatted:'');
   const title=document.createElement('h2');title.textContent=item.title||'Без названия';
-  const historyPhotos=type==='history'&&Array.isArray(item.photos)?item.photos.filter(photo=>typeof photo?.url==='string'&&/^https:\/\//.test(photo.url)):[];
+  const historyPhotos=type==='history'&&Array.isArray(item.photos)?item.photos.filter(photo=>typeof photo?.url==='string'&&(photo.private===true||/^(?:https|blob):/.test(photo.url))):[];
   const newsAlbum=type==='history'&&item.id==='style-time-machine-20261204-zarina-gatsiev';
   const heroPhoto=historyPhotos.length?msHistoryFigure(newsAlbum?{...historyPhotos[0],caption:''}:historyPhotos[0],false):null;
   const lead=document.createElement('p');lead.textContent=item.summary||item.description||item.hook||'';
@@ -1018,28 +1071,40 @@ function msRenderEditorial(type,data){
   }
   toggle.onclick=()=>{const expanded=!detail.classList.toggle('hidden');toggle.setAttribute('aria-expanded',String(expanded));toggle.textContent=expanded?'Свернуть ↑':'Подробнее ↓'};
   if(heroPhoto)card.append(heroPhoto);
-  card.append(meta,title,lead,toggle,detail);if(type==='history')editorialPublisher?.attach(card,'history',item.id);root.append(card);
+  card.append(meta,title,lead,toggle,detail);if(type==='history'&&!item.privatePreview)editorialPublisher?.attach(card,'history',item.id);root.append(card);
  });
 }
-const msEditorialLoading={};
+
 function loadMySpaceEditorial(type,force=false){
  if(!msEditorialMap[type])return Promise.resolve(false);
  if(msEditorialLoading[type])return msEditorialLoading[type];
  if(!force&&msEditorialCache[type])return Promise.resolve(true);
  const root=$(msEditorialMap[type].container);if(!msEditorialCache[type])root.textContent='Загружаю материалы…';
- msEditorialLoading[type]=(async()=>{
+ const historyEpoch=privateHistoryEpoch;
+ const task=(async()=>{
  try{
-  const json=await readJson(msEditorialMap[type].path);
+  let json=await readJson(msEditorialMap[type].path);
   if(!Array.isArray(json.items))throw Error('Неверный формат');
+  if(type==='history'){
+   const privateRows=await msLoadPrivateHistory();
+   if(historyEpoch!==privateHistoryEpoch)throw Error('session_changed');
+   if(privateRows.length){
+    const privateIds=new Set(privateRows.map(item=>item.id));
+    json={...json,items:[...privateRows,...json.items.filter(item=>!privateIds.has(item.id))]};
+   }
+  }
+  if(historyEpoch!==privateHistoryEpoch)throw Error('session_changed');
   if(sameData(msEditorialCache[type],json)){if(type==='history')editorialPublisher?.sync();return true}
   const scroller=$(type+'Space'),top=scroller.scrollTop;
   const expanded=[...root.querySelectorAll('[data-material-id]')].filter(c=>c.querySelector('[aria-expanded="true"]')).map(c=>c.dataset.materialId);
   msEditorialCache[type]=json;msRenderEditorial(type,json);
   root.querySelectorAll('[data-material-id]').forEach(c=>{if(expanded.includes(c.dataset.materialId))c.querySelector('button[aria-expanded="false"]')?.click()});
   scroller.scrollTop=top;if(type==='history')editorialPublisher?.sync();return true;
- }catch{if(!msEditorialCache[type])root.textContent='Не удалось загрузить материалы. Потяни вниз для повторной попытки.';return false}
- finally{delete msEditorialLoading[type]}
- })();return msEditorialLoading[type];
+ }catch{if(historyEpoch===privateHistoryEpoch&&!msEditorialCache[type])root.textContent='Не удалось загрузить материалы. Потяни вниз для повторной попытки.';return false}
+ })();
+ msEditorialLoading[type]=task;
+ task.finally(()=>{if(msEditorialLoading[type]===task)delete msEditorialLoading[type]});
+ return task;
 }
 applyMsTheme();
 function msGoBack(){

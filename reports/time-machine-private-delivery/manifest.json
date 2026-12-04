@@ -1,0 +1,47 @@
+{
+  "added_at": "2026-12-03",
+  "added_at_source": "archive_catalog",
+  "archive": "Musée Carnavalet, Histoire de Paris",
+  "archive_id": "PH9873",
+  "card_sha256": "5e9068c3fb0f4e24abdfe716ca7aa5aa05e6fb8dec5f136077d40fb3a033758b",
+  "category": "Модные показы",
+  "collected_at": "2026-12-03T21:14:47.329853+00:00",
+  "credit": "CC0 Paris Musées / Musée Carnavalet - Histoire de Paris",
+  "description": "В 1925 году в парижском универмаге Le Bon Marché прошёл показ мод. Одежду представляли прямо в чайном салоне магазина.",
+  "event_date": {
+    "end": "1925",
+    "precision": "year",
+    "start": "1925"
+  },
+  "evidence_sha256": "6718b17cbe101d5925d90f8ada275927edb25423de44b187c23f84fabb2e531d",
+  "id": "paris-le-bon-marche-fashion-show-1925",
+  "license": "https://creativecommons.org/publicdomain/zero/1.0/",
+  "mode": "private_history",
+  "now": "Сегодня снимок хранится в Музее Карнавале. Имя фотографа в архивной записи не указано.",
+  "original_bytes": 3059286,
+  "original_height": 3698,
+  "original_object": "history/paris-le-bon-marche-fashion-show-1925/1a314a2fb8761ff4dd4db40d5f5843e10700accc1042dbd92c63054a4b3e0cef.jpg",
+  "original_sha256": "1a314a2fb8761ff4dd4db40d5f5843e10700accc1042dbd92c63054a4b3e0cef",
+  "original_width": 5730,
+  "period": "7-й округ Парижа",
+  "photo_year": 1925,
+  "photographer": "Неизвестен",
+  "photos": [
+    {
+      "caption": "Le Bon Marché, 1925 · PH9873",
+      "credit": "CC0 Paris Musées / Musée Carnavalet - Histoire de Paris",
+      "license": "https://creativecommons.org/publicdomain/zero/1.0/",
+      "source_url": "https://www.parismuseescollections.paris.fr/fr/musee-carnavalet/oeuvres/interieur-du-magasin-le-bon-marche-defile-de-mode-avec-mannequins-femmes",
+      "url": "https://apicollections.parismusees.paris.fr/sites/default/files/styles/4k/collections/atoms/images/CAR/lpdp_85710-12.jpg?itok=hxLqR1Ft"
+    }
+  ],
+  "place": "7-й округ Парижа",
+  "publication_allowed": false,
+  "publication_status": "unpublished",
+  "rights_verified": true,
+  "schema_version": 1,
+  "source_url": "https://www.parismuseescollections.paris.fr/fr/musee-carnavalet/oeuvres/interieur-du-magasin-le-bon-marche-defile-de-mode-avec-mannequins-femmes",
+  "then": "На обороте фотографии от руки записано, где и когда прошёл показ. Музей датирует сам кадр тем же годом.",
+  "title": "Показ в чайном салоне Le Bon Marché",
+  "year": 1925
+}

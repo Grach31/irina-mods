@@ -1,0 +1,46 @@
+{
+  "row": {
+    "id": "paris-le-bon-marche-fashion-show-1925",
+    "type": "history",
+    "title": "Показ в чайном салоне Le Bon Marché",
+    "year": 1925,
+    "period": "7-й округ Парижа",
+    "description": "В 1925 году в парижском универмаге Le Bon Marché прошёл показ мод. Одежду представляли прямо в чайном салоне магазина.",
+    "then": "На обороте фотографии от руки записано, где и когда прошёл показ. Музей датирует сам кадр тем же годом.",
+    "now": "Сегодня снимок хранится в Музее Карнавале. Имя фотографа в архивной записи не указано.",
+    "category": "Модные показы",
+    "source_url": "https://www.parismuseescollections.paris.fr/fr/musee-carnavalet/oeuvres/interieur-du-magasin-le-bon-marche-defile-de-mode-avec-mannequins-femmes",
+    "photos": [
+      {
+        "caption": "Le Bon Marché, 1925 · PH9873",
+        "credit": "CC0 Paris Musées / Musée Carnavalet - Histoire de Paris",
+        "license": "https://creativecommons.org/publicdomain/zero/1.0/",
+        "source_url": "https://www.parismuseescollections.paris.fr/fr/musee-carnavalet/oeuvres/interieur-du-magasin-le-bon-marche-defile-de-mode-avec-mannequins-femmes",
+        "url": "https://apicollections.parismusees.paris.fr/sites/default/files/styles/4k/collections/atoms/images/CAR/lpdp_85710-12.jpg?itok=hxLqR1Ft"
+      }
+    ],
+    "event_date": {
+      "end": "1925",
+      "precision": "year",
+      "start": "1925"
+    },
+    "archive": "Musée Carnavalet, Histoire de Paris",
+    "archive_id": "PH9873",
+    "place": "7-й округ Парижа",
+    "photographer": "Неизвестен",
+    "photo_year": 1925,
+    "added_at": "2026-12-03",
+    "added_at_source": "archive_catalog",
+    "revision": "5590d66dde5f70282b2aae19feb15eaa75b6695c356bba3ac9748623cb2c1ca1",
+    "privatePreview": true,
+    "privateOriginal": {
+      "object": "history/paris-le-bon-marche-fashion-show-1925/1a314a2fb8761ff4dd4db40d5f5843e10700accc1042dbd92c63054a4b3e0cef.jpg",
+      "hash": "1a314a2fb8761ff4dd4db40d5f5843e10700accc1042dbd92c63054a4b3e0cef",
+      "bytes": 3059286
+    }
+  },
+  "image_sha256": "1a314a2fb8761ff4dd4db40d5f5843e10700accc1042dbd92c63054a4b3e0cef",
+  "image_bytes": 3059286,
+  "owner_visible": true,
+  "stranger_denied": true
+}
