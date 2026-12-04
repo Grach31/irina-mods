@@ -1,4 +1,4 @@
-import { ImageMagick, initializeImageMagick, MagickFormat, ColorSpace } from 'npm:@imagemagick/magick-wasm@0.0.46';
+import { ImageMagick, initializeImageMagick, MagickFormat, ColorSpace, MagickReadSettings } from 'npm:@imagemagick/magick-wasm@0.0.46';
 
 let initialization: Promise<void> | undefined;
 
@@ -19,7 +19,9 @@ export async function telegramJpeg(bytes: Uint8Array): Promise<Uint8Array> {
     new URL('x86/magick.wasm', import.meta.resolve('npm:@imagemagick/magick-wasm@0.0.46')),
   ).then(initializeImageMagick);
   await initialization;
-  return ImageMagick.read(bytes, image => {
+  const settings=new MagickReadSettings();
+  settings.setDefine('jpeg:size','1024x1024');
+  return ImageMagick.read(bytes, settings, image => {
     image.autoOrient();
     if (!image.width || !image.height || Math.max(image.width,image.height)/Math.min(image.width,image.height)>20) throw Error('media_format_invalid');
     const scale=Math.min(1,2048/Math.max(image.width,image.height));
