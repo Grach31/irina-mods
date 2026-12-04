@@ -129,3 +129,12 @@ test('The one-off ZARINA history publication preserves all eleven photos and the
  const item={...history,id:'style-time-machine-20261204-zarina-gatsiev',source_url:history.photos[0].source_url,photos:Array.from({length:11},(_,i)=>({...history.photos[0],url:'https://brand.example/'+i+'.jpg',caption:'Кадр '+i}))};
  const p=buildEditorial('history',item);assert.equal(p.photos.length,11);assert.deepEqual(p.parts.map(x=>x.photos?.length),[10,1]);assert(p.plain.includes(item.description));assert(!p.plain.includes('Кадр '));assert.equal((p.plain.match(/Фото:/g)||[]).length,1);assert(!p.plain.includes('Тогда'));
 });
+
+test('Campaign normalization processes JPEG as well as WebP before Telegram upload',async()=>{
+ const original=new Uint8Array(200);original.set([255,216,255]);
+ const normalized=new Uint8Array(150);normalized.set([255,216,255]);normalized[3]=42;
+ let called=0;
+ const result=await downloadPublicationPhotos([photo],async()=>new Response(original),undefined,async bytes=>{called++;assert.deepEqual(bytes,original);return normalized});
+ assert.equal(called,1);assert.deepEqual(result[0].bytes,normalized);assert.equal(result[0].mime,'image/jpeg');
+ await assert.rejects(downloadPublicationPhotos([photo],async()=>new Response(original),undefined,async()=>{throw Error('invalid dimensions')}),/media_format_invalid/);
+});
