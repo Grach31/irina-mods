@@ -20,6 +20,13 @@ The manifest is a My Space history item extended with a private marker:
 `original_object`, `original_width`, `original_height`, `original_bytes`,
 `license`, `credit`, `evidence_sha256`, `card_sha256`).
 
+`event_date.precision` supports `year`, `day`, `decade` and `approx`.
+`decade` values use the canonical `1950s` form; `approx` values use
+`early 1950s`, `mid 1950s`, `late 1950s` or `circa 1953`. The display keeps the
+source precision in `period` (`1950-е`, `начало 1950-х`, `около 1953`) and never
+replaces a decade or approximate range with an invented exact year. Existing
+`year`/`day` cards remain valid without conversion.
+
 ## Access
 
 - Owner: the existing Supabase Auth owner session reads `history/` directly.

@@ -72,6 +72,60 @@ test('publication, mode and path substitutions are refused',()=>{
  ])assert.throws(()=>validateHistoryManifest({...manifest,...bad},manifest.id),/private history/);
 });
 
+test('the existing 1950s decade manifest passes the owner reader contract',()=>{
+ const decade=JSON.parse(fs.readFileSync(new URL('./fixtures/history/history-decade-manifest.json',import.meta.url),'utf8'));
+ const original=validateHistoryManifest(decade,decade.id);
+ assert.equal(decade.event_date.precision,'decade');
+ assert.equal(decade.event_date.start,'1950s');
+ assert.equal(decade.period,'1950-е');
+ assert.equal(decade.year,1950);
+ assert.equal(original.hash,decade.original_sha256);
+});
+
+test('the existing 1950s decade card is read with its exact original',async()=>{
+ const decade=JSON.parse(fs.readFileSync(new URL('./fixtures/history/history-decade-manifest.json',import.meta.url),'utf8'));
+ const original=fs.readFileSync(new URL('./fixtures/history/history-decade.jpg',import.meta.url));
+ const objects=new Map([
+  ['history/'+decade.id+'/manifest.json',new Blob([JSON.stringify(decade)],{type:'application/json'})],
+  [decade.original_object,new Blob([original],{type:'image/jpeg'})],
+ ]);
+ const store={
+  async list(prefix){
+   if(prefix==='history')return {data:[{name:decade.id}]};
+   return {data:[...objects.keys()].filter(path=>path.startsWith(prefix+'/')).map(path=>({name:path.slice(prefix.length+1)}))};
+  },
+  async download(path,_options,{cache}){assert.equal(cache,'no-store');return objects.has(path)?{data:objects.get(path)}:{error:{message:'missing'}}}
+ };
+ const reader=createPrivateHistoryReader({storage:{from(name){assert.equal(name,'myspace-moda-drafts');return store}}},deadline);
+ const [row]=await reader.load();
+ assert.deepEqual(row.event_date,{start:'1950s',end:'1950s',precision:'decade'});
+ assert.equal(row.period,'1950-е');
+ const handle=await reader.photo(row);
+ assert.equal(handle.blob.size,original.length);
+ reader.close();
+});
+
+test('decade and approximate event dates are preserved for the owner reader',async()=>{
+ const variants=[
+  {start:'1950s',end:'1950s',precision:'decade'},
+  {start:'early 1950s',end:'early 1950s',precision:'approx'},
+  {start:'circa 1953',end:'circa 1953',precision:'approx'},
+ ];
+ for(const event_date of variants){
+  const altered={...manifest,event_date};
+  const reader=createPrivateHistoryReader(fake({alterManifest:altered}).client,deadline);
+  const [row]=await reader.load();
+  assert.deepEqual(row.event_date,event_date);
+  reader.close();
+ }
+ for(const event_date of [
+  {start:'1950s',end:'1950s',precision:'year'},
+  {start:'1950',end:'1950s',precision:'decade'},
+  {start:'early 1950s',end:'early 1950s',precision:'decade'},
+  {start:'1950s',end:'1950s',precision:'invented'},
+ ])assert.throws(()=>validateHistoryManifest({...manifest,event_date},manifest.id),/private history/);
+});
+
 test('duplicate folder rows do not duplicate the card',async()=>{
  const s=fake({repeat:true}),reader=createPrivateHistoryReader(s.client,deadline);
  const rows=await reader.load();

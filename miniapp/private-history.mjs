@@ -8,6 +8,19 @@ const digest=async bytes=>Array.from(new Uint8Array(await crypto.subtle.digest('
 const object=(id,name)=>PREFIX+'/'+id+'/'+name;
 const https=value=>{try{const url=new URL(value);return typeof value==='string'&&value.length<=2048&&url.protocol==='https:'&&!url.username&&!url.password&&!CONTROL.test(value)}catch{return false}};
 const date=value=>typeof value==='string'&&/^\d{4}(?:-\d{2}-\d{2})?$/.test(value)&&value>='1000';
+const EVENT={
+ year:/^\d{4}$/,
+ day:/^\d{4}-\d{2}-\d{2}$/,
+ decade:/^(?:1[6-9]\d{2}|20[0-2]\d)s$/,
+ approx:/^(?:(?:early|mid|late) (?:1[6-9]\d{2}|20[0-2]\d)s|circa \d{4})$/,
+};
+const eventDate=value=>{
+ if(!value||typeof value!=='object'||Object.keys(value).sort().join(',')!=='end,precision,start')return false;
+ if(!Object.hasOwn(EVENT,value.precision)||typeof value.start!=='string'||typeof value.end!=='string')return false;
+ if(!EVENT[value.precision].test(value.start)||!EVENT[value.precision].test(value.end)||value.start>value.end)return false;
+ if(value.precision==='day'){const start=new Date(value.start+'T00:00:00Z'),end=new Date(value.end+'T00:00:00Z');if(Number.isNaN(start.valueOf())||Number.isNaN(end.valueOf()))return false;}
+ return true;
+};
 
 export function validateHistoryManifest(m,id){
  need(m&&m.schema_version===1&&m.mode===MODE&&m.id===id&&ID.test(id),'Invalid private history manifest');
@@ -16,7 +29,7 @@ export function validateHistoryManifest(m,id){
  need(Number.isInteger(m.year)&&m.year>=1&&m.year<=9999,'Invalid private history year');
  need(m.photo_year===null||(Number.isInteger(m.photo_year)&&m.photo_year>=1&&m.photo_year<=9999),'Invalid private history photo year');
  need(typeof m.archive_id==='string'&&m.archive_id.length>0&&m.archive_id.length<=100&&!CONTROL.test(m.archive_id),'Invalid private history accession');
- need(m.event_date&&['year','day'].includes(m.event_date.precision)&&date(m.event_date.start)&&date(m.event_date.end)&&m.event_date.start<=m.event_date.end,'Invalid private history event date');
+ need(eventDate(m.event_date),'Invalid private history event date');
  need(https(m.source_url),'Invalid private history source');
  need(Array.isArray(m.photos)&&m.photos.length>=1&&m.photos.length<=3,'Invalid private history photo count');
  let captions=0;
