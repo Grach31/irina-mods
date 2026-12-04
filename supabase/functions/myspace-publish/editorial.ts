@@ -113,7 +113,7 @@ export async function handleEditorial(b:any,c:Context){
   let post:ReturnType<typeof buildEditorial>,photos:Awaited<ReturnType<typeof downloadPublicationPhotos>>;
   try{
    post=buildEditorial(space,item,space==='fashion'?b.text:undefined);
-   photos=await downloadPublicationPhotos(post.photos,mediaFetcher,convert,normalize);
+   photos=await downloadPublicationPhotos(post.photos,mediaFetcher,convert,normalize,normalize?new Set([post.photos[0]]):undefined);
   }catch(e){
    const code=String((e as Error).message);
    if(space!=='fashion'||item.photos!==undefined||!['editorial_photo_required','media_download_failed','media_format_invalid','media_size_invalid'].includes(code))throw e;

@@ -2,7 +2,7 @@ export class TelegramRejected extends Error {}
 // Shared lazy decoder: no WASM initialization for already compatible JPEG/PNG.
 export async function convertPublicationWebp(bytes:Uint8Array){const {webpToJpeg}=await import('./finds-image.ts');return webpToJpeg(bytes)}
 export async function normalizeTelegramPhoto(bytes:Uint8Array){const {telegramJpeg}=await import('./finds-image.ts');return telegramJpeg(bytes)}
-export async function downloadPublicationPhotos(images:string[],fetcher:typeof fetch=fetch,convertWebp?:(bytes:Uint8Array)=>Promise<Uint8Array>,normalizePhoto?:(bytes:Uint8Array)=>Promise<Uint8Array>){
+export async function downloadPublicationPhotos(images:string[],fetcher:typeof fetch=fetch,convertWebp?:(bytes:Uint8Array)=>Promise<Uint8Array>,normalizePhoto?:(bytes:Uint8Array)=>Promise<Uint8Array>,normalizeUrls?:ReadonlySet<string>){
  const photos:{bytes:Uint8Array,mime:string,name:string}[]=[];let total=0;
  for(let start=0;start<images.length;start+=3){
  const batch=await Promise.all(images.slice(start,start+3).map(async(url,index)=>{
@@ -14,8 +14,9 @@ export async function downloadPublicationPhotos(images:string[],fetcher:typeof f
  if(length<100)throw Error('media_size_invalid');
  let bytes=new Uint8Array(length);let offset=0;for(const chunk of chunks){bytes.set(chunk,offset);offset+=chunk.length}
  const webp=String.fromCharCode(...bytes.subarray(0,4))==='RIFF'&&String.fromCharCode(...bytes.subarray(8,12))==='WEBP';
- if(normalizePhoto||(webp&&convertWebp)){
-  try{bytes=new Uint8Array(await (normalizePhoto||convertWebp!)(bytes))}catch{throw Error('media_format_invalid')}
+ const normalizer=normalizePhoto&&(!normalizeUrls||normalizeUrls.has(url))?normalizePhoto:webp?convertWebp:undefined;
+ if(normalizer){
+  try{bytes=new Uint8Array(await normalizer(bytes))}catch{throw Error('media_format_invalid')}
   if(bytes.length<100||bytes.length>10000000)throw Error('media_size_invalid');
  }
  const jpeg=bytes[0]===255&&bytes[1]===216&&bytes[2]===255;

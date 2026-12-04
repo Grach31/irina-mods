@@ -23,7 +23,7 @@ export async function telegramJpeg(bytes: Uint8Array): Promise<Uint8Array> {
     image.autoOrient();
     if (!image.width || !image.height || Math.max(image.width,image.height)/Math.min(image.width,image.height)>20) throw Error('media_format_invalid');
     const scale=Math.min(1,2048/Math.max(image.width,image.height));
-    if(scale<1) image.resize(Math.max(1,Math.floor(image.width*scale)),Math.max(1,Math.floor(image.height*scale)));
+    if(scale<1) image.sample(Math.max(1,Math.floor(image.width*scale)),Math.max(1,Math.floor(image.height*scale)));
     if(image.width+image.height>10000||Math.max(image.width,image.height)/Math.min(image.width,image.height)>20) throw Error('media_format_invalid');
     image.colorSpace=ColorSpace.sRGB;
     image.strip();
