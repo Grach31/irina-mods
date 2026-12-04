@@ -1,10 +1,93 @@
 {
-  "edition_date": "2026-11-29",
-  "updated_at": "2026-11-29T06:02:53.041Z",
+  "edition_date": "2026-12-04",
+  "updated_at": "2026-12-04T08:35:00Z",
   "language": "ru",
-  "edition_title": "Fashion Daily · неделя 23–29 ноября",
-  "editor_note": "Две проверенные новости России и мира за неделю. Даты событий и публикаций указаны отдельно; фото — внешние превью издателей.",
+  "edition_title": "Fashion Daily · 4 декабря",
+  "editor_note": "Проверенные новости моды. Даты событий и публикаций указаны отдельно; фото — внешние превью издателей.",
   "items": [
+    {
+      "id": "ru-20261204-zarina-ibragim-gatsiev",
+      "title": "ZARINA × Ибрагим Гатциев: театральная элегантность 80-х",
+      "date": "2026-12-03",
+      "published_at": "2026-12-03T11:45:18+03:00",
+      "event_date": "2026-12-03",
+      "added_at": "2026-12-04",
+      "region": "ru",
+      "category": "Коллаборации",
+      "priority": "high",
+      "brand": "ZARINA × Ибрагим Гатциев",
+      "source": "The Blueprint",
+      "url": "https://theblueprint.ru/news/43340",
+      "summary": "3 декабря в продажу поступила праздничная коллекция ZARINA и стилиста Ибрагима Гатциева, сооснователя State Venice. Вдохновение — мода 1980-х и наследие Ива Сен-Лорана: выразительные силуэты, бархат, перья и насыщенная фуксия.",
+      "article_sections": [
+        {
+          "heading": "Ретро с современным характером",
+          "paragraphs": [
+            "Вместо привычного новогоднего блеска — игра фактур, скульптурные объёмы и акцент на талии. В этой коллаборации строгие линии костюма встречаются с романтичными воланами и театральными деталями. Лицом кампейна стала модель Адица Берзения."
+          ]
+        },
+        {
+          "heading": "Что вошло в коллекцию",
+          "paragraphs": [
+            "В официальном каталоге представлено 23 позиции: приталенный бархатный жакет и широкие брюки, корсетный топ, удлинённый сатинированный кейп, мини-юбка с перьями, юбка-баллон и платье с объёмным воланом. Отдельного внимания заслуживают ультраширокие джинсы с натуральными перьями, сатиновый клатч и украшения с кристаллами."
+          ]
+        },
+        {
+          "heading": "Как носить после праздников",
+          "paragraphs": [
+            "Бархатный жакет можно сочетать с прямыми джинсами, корсетный топ — с лаконичной рубашкой, а выразительные серьги — с простым чёрным платьем. Кейп или брюки с перьями лучше оставить главным акцентом образа, не перегружая его дополнительным декором."
+          ]
+        }
+      ],
+      "why": "Коллекция показывает, как адаптировать эффектные вечерние вещи к современному гардеробу и использовать их не только в новогоднюю ночь.",
+      "telegram_text": "ZARINA × Ибрагим Гатциев: театральная элегантность 80-х\n\n3 декабря вышла праздничная коллаборация ZARINA и стилиста Ибрагима Гатциева, сооснователя State Venice. Вдохновение — мода 1980-х и наследие Ива Сен-Лорана.\n\nВ коллекции — бархатные костюмы, корсетные топы, сатинированные кейпы, юбки с воланами и перьями, ультраширокие джинсы, клатчи и украшения с кристаллами. Особый акцент — насыщенная фуксия, выразительные объёмы и подчёркнутая талия.\n\nВещи легко адаптировать и после праздников: бархатный жакет сочетать с джинсами, корсетный топ — с рубашкой, а крупные серьги — с минималистичным платьем.\n\nФото: ZARINA.\nПодробнее и полный фотосет: https://theblueprint.ru/news/43340",
+      "image": null,
+      "image_url": "https://theblueprint.ru/upload/43340/vms2/e437bb5ba1601e1049e23a98444604d4.webp",
+      "image_alt": "Промофотография совместной коллекции ZARINA × Ибрагим Гатциев",
+      "image_source": "The Blueprint",
+      "image_credit": "ZARINA / The Blueprint",
+      "image_source_url": "https://theblueprint.ru/news/43340",
+      "image_rights": "publisher_preview_hotlink",
+      "image_fallbacks": [
+        {
+          "url": "https://bfbusiness.by/wp-content/uploads/2026/12/photo_2026-12-01_15-33-34-2-1-768x1152.jpg",
+          "alt": "Промофотография совместной коллекции ZARINA × Ибрагим Гатциев",
+          "credit": "ZARINA / Brands Fashion Business",
+          "source_url": "https://bfbusiness.by/zarina-i-ibragim-gatcziev-zapustili-sovmestnuyu-kollekcziyu/",
+          "rights": "publisher_preview_hotlink"
+        },
+        {
+          "url": "https://theblueprint.ru/upload/43340/vms2/073c279a66d3a944532ea3ad4c41cfd4.webp",
+          "alt": "Промофотография совместной коллекции ZARINA × Ибрагим Гатциев",
+          "credit": "ZARINA / The Blueprint",
+          "source_url": "https://theblueprint.ru/news/43340",
+          "rights": "publisher_preview_hotlink"
+        },
+        {
+          "url": "https://theblueprint.ru/upload/43340/social_image.png",
+          "alt": "Промофотография совместной коллекции ZARINA × Ибрагим Гатциев",
+          "credit": "ZARINA / The Blueprint",
+          "source_url": "https://theblueprint.ru/news/43340",
+          "rights": "publisher_preview_hotlink"
+        }
+      ],
+      "sources": [
+        {
+          "title": "The Blueprint — статья и фотографии кампейна",
+          "url": "https://theblueprint.ru/news/43340",
+          "date": "2026-12-01"
+        },
+        {
+          "title": "ZARINA — официальный каталог коллаборации",
+          "url": "https://zarina.ru/catalog/zarina-ibragim-gatsiev/"
+        },
+        {
+          "title": "Brands Fashion Business — запуск продаж",
+          "url": "https://bfbusiness.by/zarina-i-ibragim-gatcziev-zapustili-sovmestnuyu-kollekcziyu/",
+          "date": "2026-12-03"
+        }
+      ]
+    },
     {
       "added_at": "2026-11-29",
       "priority": "normal",
