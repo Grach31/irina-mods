@@ -1,0 +1,44 @@
+name: ZARINA media audit (one-off)
+on:
+  push:
+    branches: [main]
+    paths: ['.github/workflows/zarina-media-check-once.yml']
+permissions:
+  contents: read
+jobs:
+  audit:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: python -m pip install --quiet Pillow==11.3.0
+      - name: Check campaign and publisher alternatives
+        run: |
+          python - <<'PY'
+          import concurrent.futures as cf, io, json, urllib.request, hashlib
+          from PIL import Image, ImageOps
+          item=next(x for x in json.load(open('miniapp/fashion-daily.json'))['items'] if x['id']=='ru-20261204-zarina-ibragim-gatsiev')
+          original=[p['url'] for p in item['photos']]
+          root='https://theblueprint.ru/upload/43340/vms2/'
+          candidates=[root+x+'.webp' for x in ['e437bb5ba1601e1049e23a98444604d4','610fab8c90a129a807e2d9dcab9e4515','3876a43e478043e6acd4c5897ee86c0d','59f493be86970ae74223e0168ea02032','74cf8ed15be690ad90b44abb2516ab34','eefc924349f43138161187c65414fad6','7f1cbdf84db1ce4fbec4896399497623','06d78503e67b10afd1baaf66405949aa','120380af25232a6e2f152a4efa5106c6']]+['https://theblueprint.ru/upload/43340/social_image.png','https://bfbusiness.by/wp-content/uploads/2026/12/photo_2026-12-01_15-33-34-2-1-768x1152.jpg','https://bfbusiness.by/wp-content/uploads/2026/12/zr2612083514_2_1-768x1024.jpg']
+          def check(u):
+              try:
+                  with urllib.request.urlopen(urllib.request.Request(u,headers={'User-Agent':'MySpacePhotoAudit/1.0','Accept':'image/*'}),timeout=15) as r: b=r.read(10000001)
+                  if len(b)>10000000: return {'url':u,'error':'over 10 MB'}
+                  with Image.open(io.BytesIO(b)) as im:
+                      fmt=im.format; im.load(); im=ImageOps.exif_transpose(im).convert('RGB'); w,h=im.size
+                      gray=list(im.convert('L').resize((9,8),Image.Resampling.LANCZOS).getdata())
+                      dh=sum((gray[y*9+x]>gray[y*9+x+1])<<(y*8+x) for y in range(8) for x in range(8))
+                      small=im.resize((8,8),Image.Resampling.LANCZOS).convert('L'); vals=list(small.getdata()); avg=sum(vals)/64
+                      ah=sum((v>avg)<<i for i,v in enumerate(vals))
+                      return {'url':u,'width':w,'height':h,'format':fmt,'bytes':len(b),'valid':w+h<=10000 and max(w,h)/min(w,h)<=20,'dh':dh,'ah':ah,'sha':hashlib.sha256(b).hexdigest()}
+              except Exception as e: return {'url':u,'error':str(e)}
+          with cf.ThreadPoolExecutor(max_workers=4) as ex: rows=list(ex.map(check,original+candidates))
+          for n,row in enumerate(rows):
+              if 'dh' in row:
+                  row['nearest'] = sorted([(j+1,(row['dh']^o['dh']).bit_count(),(row['ah']^o['ah']).bit_count()) for j,o in enumerate(rows[:len(original)]) if j!=n and 'dh' in o],key=lambda t:t[1]+t[2])[:3]
+              print('CAMPAIGN_AUDIT',n+1,json.dumps(row,ensure_ascii=False))
+          PY
