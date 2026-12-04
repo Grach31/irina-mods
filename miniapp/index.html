@@ -999,7 +999,7 @@ function msRenderEditorial(type,data){
   }else{
    if(historyPhotos.length){
     const gallery=document.createElement('div');gallery.className='myspace-history-more';
-    historyPhotos.forEach(photo=>gallery.append(msHistoryFigure(photo,true)));
+    (item.id==='style-time-machine-20261204-zarina-gatsiev'?historyPhotos.slice(1):historyPhotos).forEach(photo=>gallery.append(msHistoryFigure(photo,true)));
     detail.append(gallery);
    }
    detail.append(msText('Тогда',item.then),msText('Сейчас',item.now));
