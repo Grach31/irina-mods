@@ -1572,7 +1572,13 @@ function fashionOpen(item){
   '<a class="source-link" href="'+escapeHtml(source.url)+'" target="_blank" rel="noopener noreferrer">'+escapeHtml(source.title)+' ↗</a>').join(''):'')+
  '<p class="fashion-rights">Подробный оригинальный пересказ на русском. Оригинальная публикация — по ссылке на источник.</p></div>';
  fashionWatchImages(card);
- if(!privateFashionReader?.owns(item))editorialPublisher?.attach(card,'fashion',item.id);
+ const privateReader=privateFashionReader;
+ const photoSource=privateReader?.owns(item)?url=>{
+  const selected=item.photos.find(photo=>photo.url===url&&photo.object);
+  if(!selected)throw Error('editorial_photo_required');
+  return privateReader.photo(item,selected);
+ }:undefined;
+ editorialPublisher?.attach(card,'fashion',item.id,photoSource);
  article.appendChild(card);fashionWatchPrivate(card,item);fashionBindGallery(card);editorialPublisher?.sync();
  article.classList.remove('hidden');$('fashionBack').textContent='← К новостям';
  $('fashionSpace').scrollTop=0;

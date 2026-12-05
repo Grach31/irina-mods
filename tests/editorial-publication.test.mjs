@@ -2,6 +2,7 @@ import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import {createHash} from 'node:crypto';
 import {buildEditorial,handleEditorial,findsPhoto} from '../supabase/functions/myspace-publish/editorial.ts';
+import {approvedPrivateFashion} from '../supabase/functions/myspace-publish/private-fashion-publish.ts';
 import {downloadPublicationPhotos,visibleCaption} from '../supabase/functions/myspace-publish/core.ts';
 const photo='https://brand.example/photo.jpg';
 const news={id:'news-1',title:'Новая коллекция',summary:'Краткая выжимка.',why:'Почему это интересно.',source:'Издание',url:'https://source.example/article',image_url:photo,image_credit:'Бренд / Издание'};
@@ -16,7 +17,7 @@ test('Time Machine preserves every displayed original field, photograph, caption
 test('long full text splits without truncation, broken HTML or surrogate pairs',()=>{
  const text='Очень длинный исходный текст 🤍 '.repeat(500);const p=buildEditorial('history',{...history,description:text});assert(p.parts.length>2);const chunks=p.parts.filter(x=>x.kind==='text').map(x=>visibleCaption(x.html));assert(chunks.join('').includes(text));for(const part of p.parts)assert(visibleCaption(part.html).length<=(part.kind==='media'?1024:4096));
 });
-function fixture({item=news,space='fashion',mode='ok',convertWebp}={}){
+function fixture({item=news,space='fashion',mode='ok',convertWebp,privateFashion}={}){
  let row=null,sendCount=0,photos=0,failedOnce=false,checkpoints=0;let photoTail=0;const sends=[];
  const response=(x,status=200)=>new Response(JSON.stringify(x),{status});
  const fetcher=async(url,opts={})=>{
@@ -43,7 +44,7 @@ function fixture({item=news,space='fashion',mode='ok',convertWebp}={}){
   }
   if(name==='ms_ep_fail'){row.status=p.p_status;return true}throw Error(name);
  };
- const c={fetcher,convertWebp,rpc,db:async()=>row?[row]:[],hash:async s=>createHash('sha256').update(s).digest('hex'),credentials:async()=>({token:'test-token',channel:'@stamboi'})};
+ const c={fetcher,convertWebp,privateFashion,rpc,db:async()=>row?[row]:[],hash:async s=>createHash('sha256').update(s).digest('hex'),credentials:async()=>({token:'test-token',channel:'@stamboi'})};
  return {call:(action,extra={})=>handleEditorial({action,space,id:item.id,...extra},c),get:()=>({row,sendCount,sends,photos,checkpoints}),changePhoto:()=>photoTail++};
 }
 test('preview is read-only; publication needs its exact approved revision and blocks repeats',async()=>{
@@ -128,4 +129,40 @@ test('Fashion removes byte-identical album images before revision and fails clos
 test('The one-off ZARINA history publication preserves all eleven photos and the original description without repeated credits',()=>{
  const item={...history,id:'style-time-machine-20261204-zarina-gatsiev',source_url:history.photos[0].source_url,photos:Array.from({length:11},(_,i)=>({...history.photos[0],url:'https://brand.example/'+i+'.jpg',caption:'Кадр '+i}))};
  const p=buildEditorial('history',item);assert.equal(p.photos.length,11);assert.deepEqual(p.parts.map(x=>x.photos?.length),[10,1]);assert(p.plain.includes(item.description));assert(!p.plain.includes('Кадр '));assert.equal((p.plain.match(/Фото:/g)||[]).length,1);assert(!p.plain.includes('Тогда'));
+});
+
+test('private Fashion requires owner approval for the exact manifest and stored image before Telegram',async()=>{
+ const id='fd-2026-12-06-'+'a'.repeat(64),root='fashion-daily/'+id+'/';
+ const jpeg=Buffer.from([255,216,255,...Array(197).fill(5)]);
+ const digest=raw=>createHash('sha256').update(raw).digest('hex');
+ const key=digest(jpeg),object=root+key+'.jpg';
+ const draft={schema_version:1,mode:'private_fashion_daily',id,publication_allowed:false,
+  publication_status:'unpublished',item:{id,title:news.title,summary:news.summary,source:news.source,url:news.url,
+   photos:[{url:photo,credit:'Photographer',source_url:news.url,rights:'unknown',object,sha256:key,bytes:jpeg.length}]}};
+ let raw=Buffer.from(JSON.stringify(draft)),approval,bytes=jpeg,reads=[];
+ const f=fixture({item:{id},privateFashion:cardId=>approvedPrivateFashion(cardId,approval,async path=>{
+  reads.push(path);
+  return new Response(path===object?bytes:raw);
+ })});
+ assert.equal((await f.call('editorial_preview')).body.error,'fashion_publication_approval_required');
+ assert.deepEqual(reads,[]);
+ approval=JSON.stringify({[id]:'b'.repeat(64)});
+ assert.equal((await f.call('editorial_preview')).body.error,'editorial_changed');
+ assert.deepEqual(reads,[root+'manifest.json']);
+ approval=JSON.stringify({[id]:digest(raw)});
+ const preview=await f.call('editorial_preview');
+ assert.equal(preview.status,200);
+ assert(preview.body.plain.includes('Photographer'));
+ assert.deepEqual(f.get().sends,[]);
+ bytes=Buffer.from(jpeg);bytes[3]^=1;
+ assert.notEqual((await f.call('editorial_publish',{revision:preview.body.revision})).status,200);
+ assert.deepEqual(f.get().sends,[]);
+ bytes=jpeg;
+ assert.equal((await f.call('editorial_publish',{revision:preview.body.revision})).body.status,'published');
+ assert.deepEqual(f.get().sends,['sendPhoto']);
+ assert.equal((await f.call('editorial_publish',{revision:preview.body.revision})).body.error,'already_published');
+ assert.deepEqual(f.get().sends,['sendPhoto']);
+ delete draft.item.photos[0].object;delete draft.item.photos[0].sha256;delete draft.item.photos[0].bytes;
+ raw=Buffer.from(JSON.stringify(draft));approval=JSON.stringify({[id]:digest(raw)});
+ assert.equal((await f.call('editorial_preview')).body.error,'editorial_photo_required');
 });

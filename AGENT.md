@@ -54,6 +54,8 @@ Moda не проверяет; читает только сегодняшние �
 доставки описывает [контракт проверки фотографий](docs/moda-photo-preflight.md).
 
 ## 4. JSON редакционных рубрик
+
+Приватная доставка Fashion Daily из GCC хранится отдельно от JSON и архива. Подключение выпуска и политика ручной отправки описаны в [контракте приватной рубрики](docs/private-fashion.md).
 Общий контейнер — `{updated_at,items:[...]}`, постоянный уникальный `id` у каждой карточки.
 - Fashion Daily: `edition_date`; карточка `id,title,date,published_at,region` (`ru/world`),
   `source,url,summary,article_sections`. Для старых записей без `published_at` используется `date`.
