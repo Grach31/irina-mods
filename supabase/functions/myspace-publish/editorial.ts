@@ -6,6 +6,7 @@ export const editorialFiles:Record<string,string>={
  history:'style-time-machine.json',
  finds:'china-finds.json',
 };
+export const isPrivateFashionId=(space:string,id:string)=>space==='fashion'&&/^fd-\d{4}-\d{2}-\d{2}-[a-f0-9]{64}$/.test(id);
 const findsCategories=new Set(['Одежда','Сумки','Обувь','Бижутерия']);
 export function findsPhoto(value:unknown,article:string){
  const url=new URL(https(value));
@@ -90,24 +91,36 @@ export function buildEditorial(space:string,item:any,override?:string){
  if(parts.some(p=>visibleCaption(p.html).length>(p.kind==='media'?1024:4096)))throw Error('editorial_text_invalid');
  return {text,photos,html,plain,parts};
 }
-type Context={db:(path:string,method?:string,data?:unknown)=>Promise<any>,rpc:(name:string,data:unknown)=>Promise<any>,hash:(s:string)=>Promise<string>,credentials:()=>Promise<{token:string,channel:string}>,fetcher?:typeof fetch,convertWebp?:(bytes:Uint8Array)=>Promise<Uint8Array>};
+type PrivateFashion={item:any,mediaFetcher:typeof fetch};
+type Context={includePrivateFashion?:boolean,privateFashion?:(id:string)=>Promise<PrivateFashion>,db:(path:string,method?:string,data?:unknown)=>Promise<any>,rpc:(name:string,data:unknown)=>Promise<any>,hash:(s:string)=>Promise<string>,credentials:()=>Promise<{token:string,channel:string}>,fetcher?:typeof fetch,convertWebp?:(bytes:Uint8Array)=>Promise<Uint8Array>};
 export async function handleEditorial(b:any,c:Context){
  const result=(body:any,status=200)=>({body,status}),fetcher=c.fetcher||fetch;
  const space=String(b.space||''),id=String(b.id||'');
- if(b.action==='editorial_list')return result({items:await c.db('myspace_editorial_publications?select=space,source_id,status,message_ids,error_code,next_part&limit=1000')});
+ if(b.action==='editorial_list'){
+  const scope=c.includePrivateFashion?'':'&or=(space.neq.fashion,source_id.not.like.fd-*)';
+  return result({items:await c.db('myspace_editorial_publications?select=space,source_id,status,message_ids,error_code,next_part&limit=1000'+scope)});
+ }
  if(!Object.hasOwn(editorialFiles,space)||!(/^[a-zA-Z0-9_.-]{1,200}$/.test(id)))return result({error:'invalid_id'},400);
  if(b.action==='editorial_status')return result((await c.db('myspace_editorial_publications?space=eq.'+space+'&source_id=eq.'+id+'&select=status,message_ids,error_code,next_part'))[0]||{status:'draft'});
  try{
-  const file=editorialFiles[space];
-  const read=async(root:string)=>{const r=await fetcher(root+file+'?publish='+Date.now(),{cache:'no-store',signal:AbortSignal.timeout(12000)});if(!r.ok)throw Error('editorial_unavailable');return r.json()};
-  const [source,deployed]=await Promise.all([read('https://raw.githubusercontent.com/Grach31/irina-mods/main/miniapp/'),read('https://grach31.github.io/irina-mods/')]);
-  const item=source.items?.find((x:any)=>x.id===id),live=deployed.items?.find((x:any)=>x.id===id);
-  if(!item||!live)throw Error('editorial_unavailable');
-  if(JSON.stringify(item)!==JSON.stringify(live))throw Error('editorial_changed');
+  let item:any,privateMedia:typeof fetch|undefined;
+  if(isPrivateFashionId(space,id)){
+   if(!c.privateFashion)throw Error('fashion_publication_approval_required');
+   const privateEdition=await c.privateFashion(id);
+   item=privateEdition.item;privateMedia=privateEdition.mediaFetcher;
+  }else{
+   const file=editorialFiles[space];
+   const read=async(root:string)=>{const r=await fetcher(root+file+'?publish='+Date.now(),{cache:'no-store',signal:AbortSignal.timeout(12000)});if(!r.ok)throw Error('editorial_unavailable');return r.json()};
+   const [source,deployed]=await Promise.all([read('https://raw.githubusercontent.com/Grach31/irina-mods/main/miniapp/'),read('https://grach31.github.io/irina-mods/')]);
+   const live=deployed.items?.find((x:any)=>x.id===id);
+   item=source.items?.find((x:any)=>x.id===id);
+   if(!item||!live)throw Error('editorial_unavailable');
+   if(JSON.stringify(item)!==JSON.stringify(live))throw Error('editorial_changed');
+  }
   if(b.text!==undefined&&typeof b.text!=='string')throw Error('editorial_text_invalid');
-  const mediaFetcher:typeof fetch=space==='finds'
+  const mediaFetcher:typeof fetch=privateMedia||(space==='finds'
    ?(url,init)=>fetcher(url,{...init,redirect:'error'})
-   :fetcher;
+   :fetcher);
   const convert=c.convertWebp||convertPublicationWebp;
   let post:ReturnType<typeof buildEditorial>,photos:Awaited<ReturnType<typeof downloadPublicationPhotos>>;
   try{
@@ -172,5 +185,5 @@ export async function handleEditorial(b:any,c:Context){
    }
   }
   return result({ok:true,status:'published',message_ids:saved.message_ids,url:'https://t.me/stamboi/'+saved.message_ids[0]});
- }catch(e){const error=String((e as Error).message);const allowed=['editorial_unavailable','editorial_changed','editorial_photo_required','editorial_text_invalid','media_download_failed','media_size_invalid','media_format_invalid','too_many_images','telegram_configuration_required'];return result({error:allowed.includes(error)?error:'request_failed'},409)}
+ }catch(e){const error=String((e as Error).message);const allowed=['editorial_unavailable','editorial_changed','editorial_photo_required','editorial_text_invalid','media_download_failed','media_size_invalid','media_format_invalid','too_many_images','telegram_configuration_required','fashion_publication_approval_required'];return result({error:allowed.includes(error)?error:'request_failed'},409)}
 }
