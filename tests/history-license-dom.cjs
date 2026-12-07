@@ -127,7 +127,7 @@ const assert = require('node:assert/strict');
   assert.ok(other.textContent.includes('Права не подтверждены'));
   assert.ok(!other.textContent.includes('Лицензия:')&&!other.textContent.includes('undefined'));
   other.querySelector('.ep-open').click();
-  await settle(() => dialog.textContent.includes('Права на публичное использование фотографии не подтверждены'), 'blocked rights');
+  await settle(() => dialog.textContent.includes('Нужны подтверждённые права на публичное использование фотографии'), 'blocked rights');
   assert.equal(confirm.disabled, true);
   confirm.click();
   assert.equal(sends(), 1);

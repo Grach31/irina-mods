@@ -16,7 +16,7 @@ class MySpaceEditorialPublisher {
  }
  historyError(code){
   return {
-   history_public_rights_required:'Публикация недоступна. Права на публичное использование фотографии не подтверждены.',
+   history_public_rights_required:'Публикация недоступна. Нужны подтверждённые права на публичное использование фотографии по CC0 1.0 или Public Domain Mark 1.0.',
    history_publication_approval_required:'Публикация недоступна. Для этой версии карточки ещё нет допуска к публичному использованию.',
    history_source_required:'Публикация недоступна. Проверь ссылки на материал и архивную фотографию.',
    history_attribution_required:'Публикация недоступна. Не хватает подписи к фотографии или сведений об авторстве.',
@@ -82,7 +82,7 @@ class MySpaceEditorialPublisher {
    }
    this.data=data;
    this.editor.value=data.text;this.editor.hidden=space!=='fashion';this.update.hidden=space!=='fashion';
-   this.message.textContent=data.status==='published'?'Этот материал уже опубликован.':data.status==='uncertain'?'Результат отправки требует ручной проверки.':data.parts.length>1?'Будет отправлено частей: '+data.parts.length+'. Полный текст сохранён.':'Фото и подпись готовы к отправке.';
+   this.message.textContent=data.status==='published'?'Этот материал уже опубликован.':data.status==='uncertain'?'Результат отправки требует ручной проверки.':data.publication_mode==='text'?'Готов текст без фотографий. Отправка только после подтверждения.':data.parts.length>1?'Будет отправлено частей: '+data.parts.length+'. Полный текст сохранён.':'Фото и подпись готовы к отправке.';
    this.confirm.disabled=['published','publishing','uncertain'].includes(data.status);
    this.confirm.textContent=data.next_part>0?'Подтвердить продолжение публикации':'Подтвердить и опубликовать';
    if(data.status==='failed'&&data.next_part>0)this.message.textContent='Уже отправлено частей: '+data.next_part+'. Будут отправлены только оставшиеся.';

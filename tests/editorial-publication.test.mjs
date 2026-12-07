@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import {createHash} from 'node:crypto';
 import {readFileSync} from 'node:fs';
 import {buildEditorial,handleEditorial,findsPhoto} from '../supabase/functions/myspace-publish/editorial.ts';
-import {approvedPrivateFashion} from '../supabase/functions/myspace-publish/private-fashion-publish.ts';
+import {ownerPrivateFashion} from '../supabase/functions/myspace-publish/private-fashion-publish.ts';
 import {approvedPrivateHistory} from '../supabase/functions/myspace-publish/private-history-publish.ts';
 import {downloadPublicationPhotos,visibleCaption} from '../supabase/functions/myspace-publish/core.ts';
 const photo='https://brand.example/photo.jpg';
@@ -20,8 +20,7 @@ test('long full text splits without truncation, broken HTML or surrogate pairs',
  const text='Очень длинный исходный текст 🤍 '.repeat(500);const p=buildEditorial('history',{...history,description:text});assert(p.parts.length>2);const chunks=p.parts.filter(x=>x.kind==='text').map(x=>visibleCaption(x.html));assert(chunks.join('').includes(text));for(const part of p.parts)assert(visibleCaption(part.html).length<=(part.kind==='media'?1024:4096));
 });
 function fixture({item=news,space='fashion',mode='ok',convertWebp,privateFashion,privateHistory}={}){
- let row=null,sendCount=0,photos=0,failedOnce=false,checkpoints=0;let photoTail=0;const sends=[];
- const uploaded=[];
+ let row=null,sendCount=0,photos=0,failedOnce=false,checkpoints=0;let photoTail=0;const sends=[],messages=[],uploaded=[];
  const response=(x,status=200)=>new Response(JSON.stringify(x),{status});
  const fetcher=async(url,opts={})=>{
   url=String(url);
@@ -30,6 +29,7 @@ function fixture({item=news,space='fashion',mode='ok',convertWebp,privateFashion
   if(url.includes('api.telegram.org/')){
    sendCount++;const method=url.split('/').at(-1);sends.push(method);
    if(method==='sendPhoto')uploaded.push(Buffer.from(await opts.body.get('photo').arrayBuffer()));
+   if(method==='sendMessage')messages.push(JSON.parse(opts.body));
    if(method==='sendMessage'&&!failedOnce&&mode==='failSecond'){failedOnce=true;return response({ok:false,error_code:400,description:'Bad Request'},400)}
    if(method==='sendMessage'&&mode==='timeoutSecond')throw Error('network');
    return response({ok:true,result:method==='sendMediaGroup'?JSON.parse(opts.body.get('media')).map((_,i)=>({message_id:100+sendCount+i})):{message_id:100+sendCount}});
@@ -49,7 +49,7 @@ function fixture({item=news,space='fashion',mode='ok',convertWebp,privateFashion
   if(name==='ms_ep_fail'){row.status=p.p_status;return true}throw Error(name);
  };
  const c={fetcher,convertWebp,privateFashion,privateHistory,includePrivate:!!privateHistory,rpc,db:async()=>row?[row]:[],hash:async s=>createHash('sha256').update(s).digest('hex'),credentials:async()=>({token:'test-token',channel:'@stamboi'})};
- return {call:(action,extra={})=>handleEditorial({action,space,id:item.id,...extra},c),get:()=>({row,sendCount,sends,photos,checkpoints,uploaded}),changePhoto:()=>photoTail++};
+ return {call:(action,extra={})=>handleEditorial({action,space,id:item.id,...extra},c),get:()=>({row,sendCount,sends,messages,photos,checkpoints,uploaded}),changePhoto:()=>photoTail++};
 }
 test('preview is read-only; publication needs its exact approved revision and blocks repeats',async()=>{
  const f=fixture();const p=await f.call('editorial_preview');assert.equal(f.get().sendCount,0);assert.equal(f.get().row,null);
@@ -120,6 +120,7 @@ test('private Time Machine fails closed on missing public rights, source, attrib
  const cases=[
   ['history_public_rights_required',m=>{m.rights_verified=false;m.private_use_basis={template:'Copyrighted free use'}}],
   ['history_public_rights_required',m=>{delete m.rights_verified}],
+  ['history_public_rights_required',m=>{m.license=m.photos[0].license='https://creativecommons.org/licenses/by-sa/4.0/'}],
   ['history_public_rights_required',m=>{m.photos[0].license='https://creativecommons.org/licenses/by/4.0/'}],
   ['history_source_required',m=>{m.photos[0].source_url='http://archive.example/item'}],
   ['history_attribution_required',m=>{m.photos[0].credit=' '}],
@@ -244,12 +245,10 @@ test('private Fashion requires owner approval for the exact manifest and stored 
   publication_status:'unpublished',item:{id,title:news.title,summary:news.summary,source:news.source,url:news.url,
    photos:[{url:photo,credit:'Photographer',source_url:news.url,rights:'unknown',object,sha256:key,bytes:jpeg.length}]}};
  let raw=Buffer.from(JSON.stringify(draft)),approval,bytes=jpeg,reads=[];
- const f=fixture({item:{id},privateFashion:cardId=>approvedPrivateFashion(cardId,approval,async path=>{
+ const f=fixture({item:{id},privateFashion:cardId=>ownerPrivateFashion(cardId,approval,async path=>{
   reads.push(path);
   return new Response(path===object?bytes:raw);
  })});
- assert.equal((await f.call('editorial_preview')).body.error,'fashion_publication_approval_required');
- assert.deepEqual(reads,[]);
  approval=JSON.stringify({[id]:'b'.repeat(64)});
  assert.equal((await f.call('editorial_preview')).body.error,'editorial_changed');
  assert.deepEqual(reads,[root+'manifest.json']);
@@ -269,4 +268,31 @@ test('private Fashion requires owner approval for the exact manifest and stored 
  delete draft.item.photos[0].object;delete draft.item.photos[0].sha256;delete draft.item.photos[0].bytes;
  raw=Buffer.from(JSON.stringify(draft));approval=JSON.stringify({[id]:digest(raw)});
  assert.equal((await f.call('editorial_preview')).body.error,'editorial_photo_required');
+});
+
+test('owner can confirm private Fashion text without waiting for photo approval',async()=>{
+ const id='fd-2026-12-06-'+'a'.repeat(64),path='fashion-daily/'+id+'/manifest.json';
+ const draft={schema_version:1,mode:'private_fashion_daily',id,publication_allowed:false,
+  publication_status:'unpublished',item:{id,title:news.title,summary:news.summary,source:news.source,url:news.url,
+   photos:[{url:photo}],article_sections:[{paragraphs:[news.why]}]}};
+ const f=fixture({item:{id},privateFashion:cardId=>ownerPrivateFashion(cardId,undefined,async key=>{
+  assert.equal(key,path);
+  return new Response(JSON.stringify(draft));
+ })});
+ const preview=await f.call('editorial_preview');
+ assert.equal(preview.status,200);
+ assert.equal(preview.body.publication_mode,'text');
+ assert.deepEqual(preview.body.photos,[]);
+ assert(preview.body.html.includes(news.url));
+ assert(preview.body.plain.includes(news.why));
+ assert.deepEqual(f.get().sends,[]);
+ draft.item.photos=[];
+ assert.equal((await f.call('editorial_publish',{revision:preview.body.revision})).body.error,'editorial_changed');
+ assert.deepEqual(f.get().sends,[]);
+ const updated=await f.call('editorial_preview');
+ assert.equal(updated.body.publication_mode,'text');
+ assert.equal((await f.call('editorial_publish',{revision:updated.body.revision})).body.status,'published');
+ assert.equal((await f.call('editorial_publish',{revision:updated.body.revision})).body.error,'already_published');
+ assert.deepEqual(f.get().sends,['sendMessage']);
+ assert.deepEqual(f.get().messages[0].link_preview_options,{is_disabled:true});
 });

@@ -1,6 +1,6 @@
 import {TelegramRejected,validateCaption,publicationMedia,downloadPublicationPhotos,convertPublicationWebp,telegramRejection} from './core.ts';
 import {editorialFiles,handleEditorial,isPrivateFashionId} from './editorial.ts';
-import {approvedPrivateFashion} from './private-fashion-publish.ts';
+import {ownerPrivateFashion} from './private-fashion-publish.ts';
 import {approvedPrivateHistory} from './private-history-publish.ts';
 import {handlePrivateModa,PRIVATE_MODA_ACTIONS} from './private-moda.ts';
 const enc=new TextEncoder();
@@ -74,7 +74,7 @@ Deno.serve(async req=>{
   const includePrivate=moderatorId==='880098519';
   if(privateEdition&&!includePrivate)return respond({error:'unauthorized'},403);
   const context={...editorialContext,includePrivate,privateFashion:privateEdition?(cardId:string)=>
-    approvedPrivateFashion(cardId,Deno.env.get('MYSPACE_FASHION_PUBLICATION_APPROVALS'),privateDraftObject):undefined,
+    ownerPrivateFashion(cardId,Deno.env.get('MYSPACE_FASHION_PUBLICATION_APPROVALS'),privateDraftObject):undefined,
    privateHistory:includePrivate?(cardId:string,revision:unknown)=>
     approvedPrivateHistory(cardId,revision,Deno.env.get('MYSPACE_HISTORY_PUBLICATION_APPROVALS'),privateDraftObject):undefined};
   const result=await handleEditorial(b,context);return respond(result.body,result.status);
