@@ -1,7 +1,7 @@
 /* My Space notification center. No background polling; authenticated API only. */
 class MySpaceNotifications {
  constructor({token,authorized=()=>true,showSpace,navigate,login,currentSpace}){
-  Object.assign(this,{token,authorized,showSpace,navigate,login,currentSpace});this.generation=0;this.readRevision=0;this.items=[];this.filter='all';this.pending=[];this.lastCount=0;this.unread=0;this.loaded=false;this.more=false;this.publicKey='';this.serverTime=new Date().toISOString();this.returnTop=0;this.opening=false;
+  Object.assign(this,{token,authorized,showSpace,navigate,login,currentSpace});this.generation=0;this.readRevision=0;this.items=[];this.pending=[];this.lastCount=0;this.unread=0;this.loaded=false;this.more=false;this.publicKey='';this.serverTime=new Date().toISOString();this.returnTop=0;this.opening=false;
   try{const q=JSON.parse(localStorage.getItem('myspace.notice.read-queue.v1')||'[]');if(Array.isArray(q))this.pending=q.filter(x=>x&&((x.action==='read'&&/^[a-f0-9-]{36}$/.test(x.id))||(x.action==='read_all'&&Number.isFinite(Date.parse(x.before))))).slice(-200)}catch{}
   this.$=id=>document.getElementById(id);this.apiURL='https://rjnfokknhjmtuzturvub.supabase.co/functions/v1/myspace-notifications';
   try{this.device=localStorage.getItem('myspace.notice.device')||crypto.randomUUID();localStorage.setItem('myspace.notice.device',this.device)}catch{this.device=crypto.randomUUID()}
@@ -10,7 +10,7 @@ class MySpaceNotifications {
   this.$('openNotificationSettings').onclick=()=>this.showSpace('notificationSettings');
   this.$('noticeTargetsBack').onclick=()=>this.showSpace('notifications');
   this.$('noticesReadAll').onclick=()=>this.readAll();this.$('noticesMore').onclick=()=>this.refresh(true).catch(()=>{});this.$('noticesNew').onclick=()=>this.refresh(false,true).catch(()=>{});
-  document.querySelectorAll('[data-notice-filter]').forEach(b=>b.onclick=()=>{this.filter=b.dataset.noticeFilter;this.render();this.refresh().catch(()=>{})});
+
   this.$('noticeEnable').onclick=()=>this.enable();this.$('noticeDisable').onclick=()=>this.disable();this.$('noticeSave').onclick=()=>this.savePrefs();
   navigator.serviceWorker?.addEventListener('message',e=>{if(e.data?.type==='myspace-push')this.count(true)});
   window.addEventListener('online',()=>this.resume());
@@ -38,30 +38,24 @@ class MySpaceNotifications {
   badge?.catch(()=>{});
  }
  async refresh(more=false,apply=false){
-  const filter=this.filter,generation=this.generation;
-  if(this.loading){
-   if(this.loadingFilter===filter)return this.loading;
-   await this.loading.catch(()=>{});
-   if(filter!==this.filter||generation!==this.generation)return false;
-   return this.refresh(false,apply);
-  }
-  this.loadingFilter=filter;
+  const generation=this.generation;
+  if(this.loading)return this.loading;
   this.loading=(async()=>{try{
-   await this.flush();if(filter!==this.filter||generation!==this.generation)return false;
-   this.message(this.loaded?'':'Загружаю уведомления…');const last=this.items.at(-1);const data=await this.api('list',{unread:filter==='unread',cursor:more&&last?{at:last.created_at,id:last.id}:null});
-   if(filter!==this.filter||generation!==this.generation)return false;
+   await this.flush();if(generation!==this.generation)return false;
+   this.message(this.loaded?'':'Загружаю уведомления…');const last=this.items.at(-1);const data=await this.api('list',{unread:false,cursor:more&&last?{at:last.created_at,id:last.id}:null});
+   if(generation!==this.generation)return false;
    if(!Array.isArray(data.items))throw Error('invalid_notifications');
    this.serverTime=data.server_time;this.prefs=data.prefs;this.footer();
    const incoming=data.items;
-   if(!more&&!apply&&this.loaded&&this.loadedFilter===filter&&this.$('notificationsSpace').scrollTop>80&&incoming.some(x=>!this.items.some(y=>y.id===x.id))){this.$('noticesNew').hidden=false;this.message('');await this.count(true);return}
-   this.items=more?[...this.items,...incoming.filter(x=>!this.items.some(y=>y.id===x.id))]:incoming;this.more=data.more;this.loaded=true;this.loadedFilter=filter;this.$('noticesNew').hidden=true;this.render();this.message('');await this.count(true);
-  }catch(e){if(generation!==this.generation||filter!==this.filter)return false;this.message(e.message==='login_required'?'Войди, чтобы открыть уведомления.':this.items.length?'Не удалось обновить. Показаны ранее загруженные уведомления.':'Не удалось загрузить уведомления. Потяни вниз, чтобы повторить.');throw e}
+   if(!more&&!apply&&this.loaded&&this.$('notificationsSpace').scrollTop>80&&incoming.some(x=>!this.items.some(y=>y.id===x.id))){this.$('noticesNew').hidden=false;this.message('');await this.count(true);return}
+   this.items=more?[...this.items,...incoming.filter(x=>!this.items.some(y=>y.id===x.id))]:incoming;this.more=data.more;this.loaded=true;this.$('noticesNew').hidden=true;this.render();this.message('');await this.count(true);
+  }catch(e){if(generation!==this.generation)return false;this.message(e.message==='login_required'?'Войди, чтобы открыть уведомления.':this.items.length?'Не удалось обновить. Показаны ранее загруженные уведомления.':'Не удалось загрузить уведомления. Потяни вниз, чтобы повторить.');throw e}
   finally{this.loading=null}})();return this.loading;
  }
  render(){const root=this.$('noticesList'),top=this.$('notificationsSpace').scrollTop;root.replaceChildren();let previous='';
-  document.querySelectorAll('[data-notice-filter]').forEach(b=>b.setAttribute('aria-pressed',String(b.dataset.noticeFilter===this.filter)));
-  const visible=this.items.filter(x=>this.filter!=='unread'||!x.read_at);
-  if(!visible.length){const e=document.createElement('p');e.className='ms-notice-message';e.textContent=this.filter==='unread'?'Всё прочитано':'Уведомлений пока нет';root.append(e)}
+
+  const visible=this.items;
+  if(!visible.length){const e=document.createElement('p');e.className='ms-notice-message';e.textContent='Уведомлений пока нет';root.append(e)}
   for(const item of visible){const day=this.day(item.created_at);if(day!==previous){const h=document.createElement('div');h.className='ms-notice-day';h.textContent=day;root.append(h);previous=day}
    const button=document.createElement('button');button.type='button';button.className='ms-notice-row'+(item.read_at?' read':'');
    const dot=document.createElement('span');dot.className='ms-notice-dot';dot.setAttribute('aria-hidden','true');

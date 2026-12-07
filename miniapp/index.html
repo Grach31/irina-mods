@@ -4,7 +4,7 @@
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <meta name="apple-mobile-web-app-title" content="My Space">
 <meta name="mobile-web-app-capable" content="yes">
-<link rel="stylesheet" href="notifications.css?v=20261114-3">
+<link rel="stylesheet" href="notifications.css?v=20261207-clean">
 <link rel="stylesheet" href="editorial-publish.css?v=20261114-1">
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="icon" href="icon.svg" type="image/svg+xml">
@@ -17,8 +17,8 @@ button{font-family:inherit;cursor:pointer}button:disabled{opacity:.35;cursor:def
 .top{display:flex;justify-content:space-between;align-items:center;gap:12px;padding:5px 1px 15px;border-bottom:1px solid var(--border)}.wordmark{font-family:Georgia,"Times New Roman",serif;font-size:38px;font-weight:400;letter-spacing:-2px}.eyebrow{font-size:9px;letter-spacing:2.5px;text-transform:uppercase;color:var(--muted);font-weight:650}.avatar{width:36px;height:36px;border-radius:50%;background:#211f1e;color:white;display:grid;place-items:center;font-family:Georgia,serif;font-size:21px}
 .hero{padding:26px 2px 20px}.hero h1{font-family:Georgia,serif;font-weight:400;font-size:32px;line-height:1.02;letter-spacing:-1.4px;margin:10px 0}.hero p{color:var(--muted);font-size:13px;line-height:1.5;margin:0}
 .stats{display:grid;grid-template-columns:repeat(3,1fr);gap:9px;margin-bottom:22px}.stat{background:var(--card);border:1px solid var(--border);padding:15px 8px 12px;border-radius:4px;text-align:center}.stat strong{font-family:Georgia,serif;font-weight:400;font-size:28px;display:block}.stat span{font-size:10px;color:var(--muted)}
-.section{display:flex;align-items:center;justify-content:space-between;margin:26px 0 11px}.section h2{font-family:Georgia,serif;font-weight:400;font-size:25px;margin:0}.section small{font-size:11px;color:var(--muted)}.tabs{display:flex;gap:7px;overflow-x:auto;padding:0 0 12px;scrollbar-width:none}.tab{white-space:nowrap;border:1px solid var(--border);background:transparent;padding:9px 13px;border-radius:20px;font-size:11px}.tab.active{background:var(--ink);color:white;border-color:var(--ink)}
-#modaCategories[hidden]{display:none}.list{display:grid;gap:13px}.draft{border:1px solid var(--border);border-radius:6px;overflow:hidden;background:var(--card);text-align:left;padding:0;width:100%}.cover{aspect-ratio:1.25;background:#e4dfd6;display:grid;place-items:center;overflow:hidden}.cover img{width:100%;height:100%;object-fit:cover}.placeholder{font:italic 27px Georgia,serif;color:#958b7d}.draft-body{padding:17px 16px}.labelrow{display:flex;justify-content:space-between;align-items:center;gap:8px}.pill{font-size:9px;letter-spacing:1px;text-transform:uppercase;color:#8c7664}.date{font-size:10px;color:var(--muted)}.draft h3{font:normal 23px/1.12 Georgia,serif;margin:11px 0}.preview{font-size:12px;line-height:1.55;color:#66605a;margin:0;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}.openline{display:flex;align-items:center;justify-content:space-between;font-size:11px;letter-spacing:1px;text-transform:uppercase;margin-top:19px;padding-top:12px;border-top:1px solid var(--border)}
+.section{display:flex;align-items:center;justify-content:space-between;margin:26px 0 11px}.section h2{font-family:Georgia,serif;font-weight:400;font-size:25px;margin:0}.section small{font-size:11px;color:var(--muted)}
+.list{display:grid;gap:13px}.draft{border:1px solid var(--border);border-radius:6px;overflow:hidden;background:var(--card);text-align:left;padding:0;width:100%}.cover{aspect-ratio:1.25;background:#e4dfd6;display:grid;place-items:center;overflow:hidden}.cover img{width:100%;height:100%;object-fit:cover}.placeholder{font:italic 27px Georgia,serif;color:#958b7d}.draft-body{padding:17px 16px}.labelrow{display:flex;justify-content:space-between;align-items:center;gap:8px}.pill{font-size:9px;letter-spacing:1px;text-transform:uppercase;color:#8c7664}.date{font-size:10px;color:var(--muted)}.draft h3{font:normal 23px/1.12 Georgia,serif;margin:11px 0}.preview{font-size:12px;line-height:1.55;color:#66605a;margin:0;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}.openline{display:flex;align-items:center;justify-content:space-between;font-size:11px;letter-spacing:1px;text-transform:uppercase;margin-top:19px;padding-top:12px;border-top:1px solid var(--border)}
 .nav{position:fixed;z-index:5;bottom:0;left:0;right:0;background:rgba(250,248,244,.97);border-top:1px solid var(--border);padding:11px max(18px,env(safe-area-inset-right)) calc(env(safe-area-inset-bottom) + 8px);display:flex;justify-content:space-around}.nav button{border:0;background:none;display:grid;justify-items:center;gap:5px;color:var(--muted);font-size:10px;padding:2px 10px}.nav button.active{color:var(--ink);font-weight:700}.nav svg{width:19px;height:19px;stroke:currentColor;stroke-width:1.7;fill:none}
 .detail{display:none;position:fixed;inset:0;z-index:9;overflow:auto;background:var(--bg);padding-bottom:calc(env(safe-area-inset-bottom) + 95px)}.detail.visible{display:block}.detail:before{content:'';display:block;height:112px;pointer-events:none}.detail-top{position:sticky;top:112px;z-index:20;background:rgba(247,245,241,.98);display:flex;align-items:center;justify-content:space-between;gap:10px;padding:12px 18px;border-bottom:1px solid var(--border);min-height:58px}.detail-top .back{min-height:44px;min-width:160px;text-align:left;position:relative;z-index:21;touch-action:manipulation;background:#fff;border:1px solid var(--border);border-radius:8px;padding:0 13px}.back{border:0;background:transparent;font-size:12px;letter-spacing:.5px}.detail-scroller{max-width:680px;margin:auto}.gallery{display:flex;overflow-x:auto;scroll-snap-type:x mandatory;scrollbar-width:none;gap:4px}.slide{flex:0 0 100%;aspect-ratio:4/5;scroll-snap-align:center;background:#e9e5dd;display:grid;place-items:center}.slide img{width:100%;height:100%;object-fit:contain}.detail-contents{padding:22px 20px}.detail-title{font:normal 31px/1.13 Georgia,serif;margin:10px 0 18px}.post-text{font-size:14px;line-height:1.8;white-space:pre-line;overflow-wrap:anywhere}.post-text a{color:#80664f;text-decoration:underline}.detail-actions{position:fixed;bottom:0;left:0;right:0;z-index:12;padding:12px 16px calc(env(safe-area-inset-bottom) + 14px);background:rgba(247,245,241,.98);border-top:1px solid var(--border);display:flex;gap:9px;justify-content:center}.detail-actions button{min-height:46px;border:1px solid var(--ink);padding:12px 14px;background:var(--ink);color:white;border-radius:4px;font-size:12px}.detail-actions .secondary{background:transparent;color:var(--ink)}.detail-actions button:not(.secondary){background:#2e3448;color:#fff;border-color:#2e3448}.message{margin:24px 0;padding:22px;background:var(--card);border:1px solid var(--border);font-size:13px;line-height:1.6;color:#696158}.loader{padding:40px;text-align:center;color:var(--muted);font-size:13px}.hidden{display:none!important}.empty{padding:30px 12px;text-align:center;color:var(--muted);font:italic 18px Georgia,serif}
 
@@ -211,13 +211,9 @@ html.oura-active{color-scheme:dark}
 .fashion-inner h1{font:normal clamp(38px,11vw,58px)/.98 Georgia,serif;letter-spacing:-2px;margin:13px 0 12px}
 .fashion-lede{color:#786e65;font-size:13px;line-height:1.6;max-width:470px}
 .fashion-edition{display:flex;justify-content:space-between;align-items:center;gap:10px;font-size:11px;color:#84766b;margin:23px 0 14px;border-top:1px solid #cbbbae;padding-top:12px}
-.fashion-tags{display:flex;gap:7px;overflow-x:auto;scrollbar-width:none;padding:4px 0 16px}
-.fashion-tags::-webkit-scrollbar{display:none}
-.fashion-tags button{border:1px solid #cfbfb2;border-radius:40px;background:transparent;color:#6a5d52;font-size:11px;padding:9px 14px;white-space:nowrap}
-.fashion-tags button.active{background:#342a27;color:#fff;border-color:#342a27}
 .fashion-list{display:grid;gap:18px}
 .fashion-story{width:100%;padding:0;text-align:left;border:1px solid #ded3c6;border-radius:17px;background:#fffdfa;overflow:hidden;color:#201c1c;cursor:pointer;box-shadow:0 8px 28px #2a1e1610}
-.fashion-story:focus-visible,.fashion-tags button:focus-visible,.fashion-back:focus-visible{outline:2px solid #b97759;outline-offset:2px}
+.fashion-story:focus-visible,.fashion-back:focus-visible{outline:2px solid #b97759;outline-offset:2px}
 .fashion-artwork{height:160px;background:linear-gradient(135deg,#322d42,#766b75);position:relative;overflow:hidden;display:flex;align-items:center;justify-content:center}
 .fashion-artwork:before{content:'';width:230px;height:230px;border-radius:50%;border:28px solid #ffffff14;transform:rotate(40deg);box-shadow:0 0 60px #ffffff12}
 .fashion-artwork strong{position:absolute;font:normal clamp(25px,6.5vw,45px) Georgia,serif;letter-spacing:-1px;color:#f8ede7;text-shadow:0 3px 24px #121017b0;padding:15px;text-align:center}
@@ -247,8 +243,6 @@ html.oura-active{color-scheme:dark}
 .fashion-story-more{display:inline-flex;gap:5px;align-items:center}
 .fashion-article .source-link{margin-top:24px;padding:12px 14px;border:1px solid #dbcabc;border-radius:10px;background:#f7eee6;text-decoration:none}
 
-.fashion-tags button:nth-child(2){border-color:#a66d56;color:#a05238}
-.fashion-tags button:nth-child(2).active{background:#9f563e;color:#fff;border-color:#9f563e}
 .fashion-story[data-region="ru"] .fashion-story-meta::before{content:"РОССИЯ · ";font-weight:700;color:#af6049}
 
 /* My Space unified mobile polish, November 2026 */
@@ -309,8 +303,6 @@ html[data-ms-theme=dark] .fashion-article .editor-note strong{color:#49382f}
 html[data-ms-theme=dark] .fashion-article .editor-note p{color:#544a45}
 html[data-ms-theme=dark] .fashion-article .source-link{color:#e5b28d;background:#352e2c;border-color:#665044}
 html[data-ms-theme=dark] .fashion-top{background:#20222bf4;color:var(--ms-text)}
-html[data-ms-theme=dark] .fashion-tags button{color:var(--ms-text);border-color:var(--ms-line)}
-html[data-ms-theme=dark] .fashion-tags button.active{background:#ded0bd;color:#171717}
 html[data-ms-theme=dark] .stats .stat,html[data-ms-theme=dark] .draft{background:var(--ms-card);color:var(--ms-text)}
 html[data-ms-theme=dark] .nav,html[data-ms-theme=dark] .detail-top,html[data-ms-theme=dark] .detail-actions{background:#20222bf2;color:var(--ms-text)}
 #pullIndicator{position:fixed;z-index:80;top:calc(env(safe-area-inset-top,0px) + 9px);left:50%;transform:translate(-50%,-110px);height:46px;min-width:46px;display:flex;align-items:center;gap:9px;border:1px solid var(--ms-line);background:var(--ms-card);color:var(--ms-text);box-shadow:0 9px 30px #0003;border-radius:999px;padding:0 13px;transition:transform .25s}
@@ -344,27 +336,6 @@ html,body{overscroll-behavior-y:none}
 .fashion-gallery-count{font-size:12px;font-variant-numeric:tabular-nums}
 
 
-/* Align Moda filter controls with Fashion Daily's premium editorial palette. */
-#modaShell .tabs{gap:9px;scrollbar-width:none;padding:2px 0 16px}
-#modaShell .tabs .tab{
-  appearance:none;-webkit-appearance:none;
-  border:1px solid #454550;border-radius:999px;
-  background:transparent;color:#eee8e1!important;
-  font-weight:600;font-size:12px;letter-spacing:0;
-  line-height:1.2;padding:11px 15px;min-height:43px;
-  box-shadow:none;transition:background-color .16s,border-color .16s,color .16s;
-}
-#modaShell .tabs .tab.active{
-  background:#e9dfd1!important;color:#201d1b!important;
-  border-color:#e9dfd1!important;font-weight:700;
-}
-#modaShell .tabs .tab:focus-visible{outline:2px solid #d5b9a0;outline-offset:2px}
-html[data-ms-theme="light"] #modaShell .tabs .tab{
-  color:#655c55!important;border-color:#cbbfb5;background:transparent;
-}
-html[data-ms-theme="light"] #modaShell .tabs .tab.active{
-  color:#fff!important;background:#342a27!important;border-color:#342a27!important;
-}
 html[data-ms-theme="dark"] #modaShell .nav button.active{color:#f7f1e9}
 
 /* Multi-image draft carousel — subtle arrows and dots only when needed. */
@@ -402,7 +373,7 @@ body>nav.nav{display:none!important}
 #modaShell .list{padding-bottom:22px}
 #modaShell #published{cursor:pointer}
 </style>
-<link rel="stylesheet" href="myspace-editorial.css?v=20261207-five">
+<link rel="stylesheet" href="myspace-editorial.css?v=20261207-clean">
 </head><body>
 <div id="pullIndicator" role="status" aria-live="polite"><div class="pull-ring"></div><span id="pullMessage">Обновляю…</span></div><section class="pwa-boot" id="pwaBoot" role="status" aria-label="Загрузка My Space"><div class="pwa-boot-brand">My Space.</div></section><section class="pwa-gate hidden" id="pwaGate" style="display:none">
 <div class="pwa-gate-card">
@@ -432,13 +403,13 @@ body>nav.nav{display:none!important}
 </header>
 <div class="finds-inner">
 <div class="finds-banner" id="findsBanner"><h1>Находки из Китая</h1><p>Находки AliExpress на Wildberries</p></div>
-<div class="finds-filters" id="findsFilters" aria-label="Категории"><button type="button" aria-pressed="true" data-finds-category="Все">Все</button><button type="button" aria-pressed="false" data-finds-category="Одежда">Одежда</button><button type="button" aria-pressed="false" data-finds-category="Сумки">Сумки</button><button type="button" aria-pressed="false" data-finds-category="Обувь">Обувь</button><button type="button" aria-pressed="false" data-finds-category="Бижутерия">Украшения</button></div>
+
 <div class="finds-search" id="findsSearchBox"><label for="findsSearch">Поиск по находкам</label><input id="findsSearch" type="search" placeholder="Название или артикул"></div>
 <div id="findsContent" aria-live="polite"></div>
 </div></section>
 <section class="myspace-extra hidden" id="notificationsSpace" aria-label="Уведомления">
 <div class="ms-notice-inner"><header class="ms-notice-header"><button class="ms-notice-icon" id="noticesBack" aria-label="Назад на главную">←</button><h1>Уведомления</h1><button class="ms-notice-icon" id="noticesSettings" aria-label="Настройки уведомлений">⚙</button></header>
-<div class="ms-notice-controls"><button data-notice-filter="all" aria-pressed="true">Все</button><button data-notice-filter="unread" aria-pressed="false">Непрочитанные</button><button class="ms-read-all" id="noticesReadAll">Прочитать всё</button></div>
+<div class="ms-notice-controls"><button class="ms-read-all" id="noticesReadAll">Прочитать всё</button></div>
 <button class="ms-notice-action ms-notice-new" id="noticesNew" hidden>Показать новые уведомления</button>
 <div id="noticesMessage" class="ms-notice-message" role="status" aria-live="polite"></div><div id="noticesList"></div><button class="ms-notice-action ms-notice-more" id="noticesMore" hidden>Показать ещё</button><div class="ms-notice-footer" id="noticesFooter">☾ Тихие часы 22:00–08:00 · Москва</div></div></section>
 <section class="myspace-extra hidden" id="notificationSettingsSpace"><div class="ms-notice-inner"><header class="ms-notice-header"><button class="ms-notice-icon" id="notificationSettingsBack" aria-label="Назад к уведомлениям">←</button><h1>Настройки</h1></header>
@@ -480,7 +451,7 @@ body>nav.nav{display:none!important}
 <p id="fashionPrivateStatus" class="byline" role="status" hidden></p>
 <button type="button" class="fashion-photo-refresh" id="fashionNewsRefresh">Обновить новости</button>
 <button type="button" class="fashion-photo-refresh" id="fashionPhotosRefresh">Обновить фото</button>
-<div class="fashion-tags" id="fashionFilters"></div>
+
 <div id="fashionList" class="fashion-list"><div class="fashion-empty">Загружаю подборку…</div></div>
 <div id="fashionArticle" class="hidden"></div>
 <p class="fashion-rights">Материалы подготовлены как краткие авторские пересказы. Фотографии издателей показываются по ссылке в оригинале до подтверждения прав на повторное размещение.</p>
@@ -570,11 +541,11 @@ body>nav.nav{display:none!important}
 </div>
 <div class="oura-status" id="ouraStatus">Получаю защищённые данные с кольца…</div>
 </div></section><div class="shell" id="modaShell" style="display:none"><button type="button" class="top-hub-return" id="modaBack">← Все разделы</button><header class="top"><div><div class="wordmark">Stambo.i</div><div class="eyebrow">Fashion editorial studio</div></div><div class="avatar">S</div></header>
-<section class="hero"><span class="eyebrow">Редакторская панель / 2026</span><h1>Мода начинается<br>с деталей.</h1><p>Черновики, подборки и новости — все материалы перед публикацией.</p></section>
+<section class="hero"><span class="eyebrow">Редакторская панель / 2026</span><h1>Мода начинается<br>с деталей.</h1><p>Приватные подборки перед публикацией и история.</p></section>
 <section class="stats"><div class="stat"><strong id="pending">—</strong><span>На проверке</span></div><div class="stat"><strong id="published">—</strong><span>Опубликовано</span></div><div class="stat"><strong id="rejected">—</strong><span>Отклонено</span></div></section>
 <section class="section"><h2 id="sectionTitle">Черновики</h2><small id="count"></small></section>
-<div class="tabs" id="filters"><button class="tab active" data-filter="all">Все</button><button class="tab" data-filter="picks">Подборки</button><button class="tab" data-filter="looks">Образы</button><button class="tab" data-filter="news">Новости</button><button class="tab" data-filter="history">История</button></div>
-<div class="tabs" id="modaCategories" aria-label="Категории подборок Moda" hidden><button class="tab active" type="button" data-moda-category="all" aria-pressed="true">Все категории</button><button class="tab" type="button" data-moda-category="clothing" aria-pressed="false">Одежда</button><button class="tab" type="button" data-moda-category="bags" aria-pressed="false">Сумки</button><button class="tab" type="button" data-moda-category="shoes" aria-pressed="false">Обувь</button><button class="tab" type="button" data-moda-category="jewelry" aria-pressed="false">Украшения</button><button class="tab" type="button" data-moda-category="accessories" aria-pressed="false">Аксессуары</button></div>
+
+
 <main class="list" id="list"><div class="loader">Загружаю черновики…</div></main></div>
 <nav class="nav"><button class="active" id="navPending"><svg viewBox="0 0 24 24"><rect x="4" y="3" width="16" height="18" rx="2"/><path d="M8 8h8M8 12h8M8 16h5"/></svg>Черновики</button><button id="navPublished"><svg viewBox="0 0 24 24"><path d="M5 13l4 4L19 7"/></svg>История</button><button id="navRefresh"><svg viewBox="0 0 24 24"><path d="M20 12a8 8 0 1 1-2-5M20 4v5h-5"/></svg>Обновить</button></nav>
 <div class="detail" id="detail"><div class="detail-top"><button class="back" id="back">← Все материалы</button><span class="eyebrow" id="detailAccessLabel">Stambo.i / Просмотр</span></div><div class="detail-scroller"><div class="gallery-wrap" id="galleryWrap">
@@ -584,7 +555,7 @@ body>nav.nav{display:none!important}
 <div class="gallery-dots" id="galleryDots" role="group" aria-label="Номера фотографий" hidden></div>
 </div><div class="detail-contents"><span class="eyebrow" id="detailType"></span><h1 class="detail-title" id="detailTitle"></h1><div class="post-text" id="postText"></div></div></div><div class="detail-actions" id="actions"></div></div>
 <script src="network.js?v=20261128"></script>
-<script src="notifications.js?v=20261207-five"></script>
+<script src="notifications.js?v=20261207-clean"></script>
 <script src="gestures.js?v=20261114-1"></script>
 <script src="editorial-publish.js?v=20261207-delivered"></script>
 <script>
@@ -598,7 +569,7 @@ async function publishApi(payload,signal){
  if(!response.ok){const e=Error(data.error||'HTTP '+response.status);e.telegramDescription=typeof data.description==='string'?data.description.slice(0,300):'';throw e}
  return data;
 }
-const $=id=>document.getElementById(id);let state={},items=[],active=null,filter='all',mode='pending',modaFilter='all';
+const $=id=>document.getElementById(id);let state={},items=[],active=null,mode='pending';
 let isTelegramClient=false;
 const ownerId='9983fe8e-9a69-4ed5-b8ec-f8e056c2f280';
 let pwaSession='';
@@ -1019,7 +990,7 @@ msPullController=new window.MySpaceGestures({
 });
 
 const findsCategories=new Set(['Одежда','Сумки','Обувь','Бижутерия']);
-let findsSnapshot=null,findsItems=[],findsCategory='Все',findsSelected=null,findsSavedOnly=false,findsListScroll=0,findsRequest=null;
+let findsSnapshot=null,findsItems=[],findsSelected=null,findsSavedOnly=false,findsListScroll=0,findsRequest=null;
 function findsSafeUrl(value){
  try{const url=new URL(value);return url.protocol==='https:'&&!url.username&&!url.password?url.href:null}catch{return null}
 }
@@ -1095,19 +1066,17 @@ function findsPhotos(item,detail=false){
 function findsPrice(item){
  return findsNode('strong',Number.isFinite(item.price)?item.price.toLocaleString('ru-RU')+' ₽':'','finds-price');
 }
-function findsFilterButtons(){
- for(const el of document.querySelectorAll('[data-finds-category]'))el.setAttribute('aria-pressed',String(el.dataset.findsCategory===findsCategory));
+function findsUpdateSavedButton(){
  $('findsSaved').setAttribute('aria-pressed',String(findsSavedOnly));
 }
 function findsRender({returnToList=false}={}){
  findsSelected=null;
  const host=$('findsContent'),search=$('findsSearch');
- host.replaceChildren();$('findsBanner').hidden=false;$('findsFilters').hidden=false;
+ host.replaceChildren();$('findsBanner').hidden=false;
  $('findsSpace').classList.remove('finds-detail-mode');
  const query=search.value.trim().toLocaleLowerCase('ru');
  const saved=findsSaved();
- const rows=findsItems.filter(item=>(findsCategory==='Все'||item.category===findsCategory)&&
-  (!findsSavedOnly||saved.has(item.id))&&(!query||(item.title+' '+item.wb_article).toLocaleLowerCase('ru').includes(query)));
+ const rows=findsItems.filter(item=>(!findsSavedOnly||saved.has(item.id))&&(!query||(item.title+' '+item.wb_article).toLocaleLowerCase('ru').includes(query)));
  if(!rows.length){
   const message=query?'Ничего не нашлось.':findsSavedOnly?'Нет сохранённых находок.':'Подборки пока не добавлены.';
   host.append(findsNode('p',message,'finds-empty'));
@@ -1121,7 +1090,7 @@ function findsRender({returnToList=false}={}){
    findsSaveButton(item));
   card.append(findsPhotos(item),body);host.append(card);
  }
- findsFilterButtons();
+ findsUpdateSavedButton();
  if(returnToList)$('findsSpace').scrollTop=findsListScroll;
 }
 function findsOpen(item,{preserveScroll=false}={}){
@@ -1130,7 +1099,7 @@ function findsOpen(item,{preserveScroll=false}={}){
  const scroll=surface.scrollTop;
  findsSelected=item;
  const host=$('findsContent');host.replaceChildren();
- $('findsBanner').hidden=true;$('findsFilters').hidden=true;
+ $('findsBanner').hidden=true;
  surface.classList.add('finds-detail-mode');
  const detail=findsNode('article','','finds-product');
  detail.append(findsNode('p','Находки из Китая','finds-kicker'),findsPhotos(item,true),
@@ -1197,8 +1166,8 @@ function findsLoad(){
  })().finally(()=>findsRequest=null);
  return findsRequest;
 }
-function findsEnter(category='Все'){
- findsSelected=null;findsCategory=category;findsSavedOnly=false;
+function findsEnter(){
+ findsSelected=null;findsSavedOnly=false;
  $('findsSearch').value='';
  findsRender();$('findsSpace').scrollTop=0;
  if(currentSpace!=='finds')showSpace('finds');
@@ -1206,12 +1175,9 @@ function findsEnter(category='Все'){
 $('openFinds').onclick=()=>findsEnter();
 $('findsBack').onclick=()=>findsSelected?findsRender({returnToList:true}):showSpace('hub');
 $('findsSaved').onclick=()=>{
- findsSavedOnly=!findsSavedOnly;findsCategory='Все';$('findsSearch').value='';findsRender();
+ findsSavedOnly=!findsSavedOnly;$('findsSearch').value='';findsRender();
 };
 $('findsSearch').oninput=()=>findsRender();
-for(const btn of document.querySelectorAll('[data-finds-category]'))btn.onclick=()=>{
- findsCategory=btn.dataset.findsCategory;findsRender();
-};
 $('openModa').onclick=()=>showSpace('moda');
 $('openOura').onclick=()=>showSpace('oura');
 $('openFashion').onclick=()=>{showAllFashion();showSpace('fashion')};
@@ -1219,12 +1185,12 @@ $('fashionBack').onclick=()=>showSpace('hub');
 $('ouraBack').onclick=()=>msReturnOrHub();
 const escapeHtml=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 
-let fashionDigest=null,fashionCategory='Все',fashionSelected=null,fashionLoading=null;
+let fashionDigest=null,fashionSelected=null,fashionLoading=null;
 let publicFashion=null,privateFashionReader=null,privateFashionEpoch=0,privateFashionItems=[],privateFashionReport=null;
 let fashionRenderFailed=false,privateFashionRendered=0;
 function fashionPrivateRenderIncomplete(){
  const r=privateFashionReport;
- return mayReadPrivate()&&fashionCategory==='Все'&&!!r&&!r.error&&privateFashionRendered!==r.loaded;
+ return mayReadPrivate()&&!!r&&!r.error&&privateFashionRendered!==r.loaded;
 }
 function fashionPrivateComplete(){
  const r=privateFashionReport;
@@ -1244,8 +1210,7 @@ function updateFashionPrivateStatus(){
   message='Приватные новости: прочитано '+r.loaded+' из '+r.listed+
    (r.unreadable?' · не прочитано: '+r.unreadable:'')+
    (r.invalid?' · отклонено проверкой: '+r.invalid:'')+
-   ' · в списке: '+privateFashionRendered+
-   (fashionCategory!=='Все'?' · выбери «Все», чтобы увидеть полный список.':'');
+   ' · в списке: '+privateFashionRendered;
  }
  status.textContent=message+((fashionRenderFailed||fashionPrivateRenderIncomplete())?' · Не удалось полностью отобразить ленту. Повтори обновление.':'');
 }
@@ -1279,7 +1244,7 @@ async function loadPrivateFashion(epoch){
   return privateFashionItems;
  }
 }
-const fashionCategories=['Все','Российские','Дома моды','Коллаборации','Кампании','Бизнес','Тренды','Архив'];
+
 const fashionSafeUrl=value=>{
  try{
   const u=new URL(value);
@@ -1421,7 +1386,6 @@ function fashionRecoverImages(force=false){
  });
 }
 function showAllFashion(){
- fashionCategory='Все';
  if(fashionDigest){
   try{fashionRender()}catch{updateFashionPrivateStatus()}
  }
@@ -1446,15 +1410,13 @@ function fashionOrder(a,b){
 }
 function fashionRender(){
  fashionRenderFailed=true;privateFashionRendered=0;
- const list=$('fashionList'),filters=$('fashionFilters');filters.replaceChildren();list.replaceChildren();
- list.classList.remove('hidden');filters.classList.remove('hidden');$('fashionBack').textContent='← Все разделы';fashionSelected=null;
+ const list=$('fashionList');list.replaceChildren();
+ list.classList.remove('hidden');$('fashionBack').textContent='← Все разделы';fashionSelected=null;
  $('fashionArticle').classList.add('hidden');$('fashionArticle').replaceChildren();
  const digest=fashionDigest||{},items=Array.isArray(digest.items)?digest.items.filter(d=>fashionSafeUrl(d.url)):[];
  $('fashionEdition').textContent='Выпуск: '+fashionDate(digest.edition_date)+(digest.editor_note?' · редакционная подборка':'');
  $('fashionCount').textContent=items.length+' материалов · '+items.filter(x=>x.region==='ru').length+' российских';
- const present=['Все','Российские',...fashionCategories.slice(2).filter(c=>items.some(x=>x.category===c))];
- present.forEach(cat=>{const b=document.createElement('button');b.type='button';b.textContent=cat;b.classList.toggle('active',cat===fashionCategory);b.onclick=()=>{fashionCategory=cat;fashionRender()};filters.appendChild(b)});
- const show=items.filter(x=>fashionCategory==='Все' || (fashionCategory==='Российские' ? x.region==='ru' : x.region!=='ru'&&x.category===fashionCategory)).sort(fashionOrder);
+ const show=items.sort(fashionOrder);
 
  if(!show.length)list.innerHTML='<div class="fashion-empty">В этом разделе пока нет проверенных материалов.</div>';
  show.forEach((item,index)=>{
@@ -1467,7 +1429,7 @@ function fashionRender(){
 function fashionOpen(item){
  fashionSelected=item;
  const article=$('fashionArticle');article.replaceChildren();
- $('fashionList').classList.add('hidden');$('fashionFilters').classList.add('hidden');
+ $('fashionList').classList.add('hidden');
  const url=fashionSafeUrl(item.url);if(!url)return;
  const card=document.createElement('article');card.className='fashion-article';
  const detail=Array.isArray(item.article_sections)&&item.article_sections.length?
@@ -1512,10 +1474,10 @@ function fashionOpen(item){
  $('fashionSpace').scrollTop=0;
 }
 $('fashionBack').onclick=()=>{
- if(msNoticeReturn){$('fashionArticle').classList.add('hidden');$('fashionList').classList.remove('hidden');$('fashionFilters').classList.remove('hidden');msReturnOrHub();return}
+ if(msNoticeReturn){$('fashionArticle').classList.add('hidden');$('fashionList').classList.remove('hidden');msReturnOrHub();return}
  if(!$('fashionArticle').classList.contains('hidden')){
   $('fashionArticle').classList.add('hidden');$('fashionList').classList.remove('hidden');
-  $('fashionFilters').classList.remove('hidden');$('fashionBack').textContent='← Все разделы';$('fashionSpace').scrollTop=0;return;
+  $('fashionBack').textContent='← Все разделы';$('fashionSpace').scrollTop=0;return;
  }
  showSpace('hub');
 };
@@ -1572,7 +1534,7 @@ const PRIVATE_DECISIONS=['published','rejected','failed','publishing','uncertain
 const modaCards=new Map(),privateImages=new Map();
 const privateModaModule=()=>import('./private-moda.mjs?v=20261129-publish');
 const mayReadPrivate=()=>!!pwaSession&&!readonly;
-const needsPrivate=()=>mayReadPrivate()&&currentSpace==='moda'&&(filter==='all'||filter==='picks');
+const needsPrivate=()=>mayReadPrivate()&&currentSpace==='moda';
 
 async function fetchPublicModa(session,signal){
  const [catalogResult,decisionResult]=await Promise.allSettled([
@@ -1590,7 +1552,8 @@ async function fetchPublicModa(session,signal){
   seen.add(d.id);
   const status=byId.get(d.id);
   if(['published','rejected','edit_requested','failed','publishing','uncertain'].includes(status))d.meta.status=status;
-  return true;
+  // Public material is legacy read-only history, never an active draft.
+  return ['published','rejected'].includes(d.meta.status);
  });
 }
 async function getPrivateReader(signal){
@@ -1622,9 +1585,9 @@ function load({refresh=false}={}){
   if(privateResult?.rows){privateModa=privateResult.rows;privateAt=Date.now()}
   if(privateResult)privateModaError=!!privateResult.error;
   if(publicAt||privateAt){
-   const seen=new Set(publicModa.map(d=>d.id));
+   const seen=new Set();
    for(const d of privateModa){const status=modaDecisions.get(d.id);d.meta.status=PRIVATE_DECISIONS.includes(status)?status:'queued'}
-   items=[...publicModa,...privateModa.filter(d=>{if(seen.has(d.id))return false;seen.add(d.id);return true})];
+   items=[...privateModa,...publicModa].filter(d=>{if(seen.has(d.id))return false;seen.add(d.id);return true});
    reconcileModaDetail();
    if(currentSpace==='moda'){render();if(job.refresh)for(const binding of privateImages.values())binding.retry()}
   }else if(currentSpace==='moda'){
@@ -1695,9 +1658,9 @@ function privateImage(photo,alt){
  const placeholder=document.createElement('span');placeholder.className='private-photo-error';placeholder.textContent='Фото недоступно';placeholder.hidden=true;
  return {img,placeholder,bind:()=>bindPrivateImage(img,photo)};
 }
-function current(){return items.filter(d=>(mode==='pending'?['queued','sent','awaiting_edit','edit_requested','failed','publishing','uncertain'].includes(d.meta.status):['published','rejected'].includes(d.meta.status))&&(filter==='all'||d.type===filter)&&(modaFilter==='all'||d.modaCategory===modaFilter)).sort((a,b)=>String(b.meta?.published_at||b.meta?.sent_at||b.id||'').localeCompare(String(a.meta?.published_at||a.meta?.sent_at||a.id||'')))}
+function current(){return items.filter(d=>(mode==='pending'?d.privatePreview===true&&['queued','sent','awaiting_edit','edit_requested','failed','publishing','uncertain'].includes(d.meta.status):['published','rejected'].includes(d.meta.status))).sort((a,b)=>String(b.meta?.published_at||b.meta?.sent_at||b.id||'').localeCompare(String(a.meta?.published_at||a.meta?.sent_at||a.id||'')))}
 const modaEmpty=document.createElement('div'),modaWarning=document.createElement('div'),modaImport=document.createElement('button');
-modaEmpty.className='empty';modaEmpty.textContent='Материалов в этой категории пока нет';
+modaEmpty.className='empty';modaEmpty.textContent='Материалов пока нет';
 modaWarning.className='message';modaWarning.textContent='Приватные подборки не обновились. Потяни вниз для повторной загрузки.';
 modaImport.type='button';modaImport.className='secondary';modaImport.textContent='Импорт приватных подборок';
 modaImport.onclick=()=>{
@@ -1722,14 +1685,11 @@ function writeText(element,value){const text=String(value);if(element.textConten
 function render(){
  const list=current(),root=$('list'),scroller=document.scrollingElement||document.documentElement;
  const top=scroller.scrollTop,desired=list.length?[]:[modaEmpty];
- writeText($('pending'),items.filter(x=>['queued','sent','awaiting_edit','edit_requested','failed','publishing','uncertain'].includes(x.meta.status)).length);
+ writeText($('pending'),items.filter(x=>x.privatePreview===true&&['queued','sent','awaiting_edit','edit_requested','failed','publishing','uncertain'].includes(x.meta.status)).length);
  writeText($('published'),items.filter(x=>x.meta.status==='published').length);
  writeText($('rejected'),items.filter(x=>x.meta.status==='rejected').length);
  writeText($('count'),list.length+' материалов');writeText($('sectionTitle'),mode==='pending'?'Черновики':'История');
  $('navPending').classList.toggle('active',mode==='pending');$('navPublished').classList.toggle('active',mode==='history');
- const categoryTabs=$('modaCategories'),showCategories=mayReadPrivate()&&(filter==='all'||filter==='picks');
- if(categoryTabs.hidden===showCategories)categoryTabs.hidden=!showCategories;
- for(const button of categoryTabs.children){const selected=button.dataset.modaCategory===modaFilter;if(button.classList.contains('active')!==selected){button.classList.toggle('active',selected);button.setAttribute('aria-pressed',String(selected))}}
  if(needsPrivate()){
   if(privateModaError)desired.push(modaWarning);
   desired.push(modaImport);
@@ -1807,6 +1767,7 @@ function closeModaDetail(){
  if(wasOpen)setModaCoversActive(true);
 }
 function open(d,{preservePosition=false}={}){
+ if(!d.privatePreview&&!['published','rejected'].includes(d.meta.status))return;
  const detail=$('detail'),gallery=$('gallery');
  const top=preservePosition?detail.scrollTop:0;
  const slide=preservePosition?Math.round(gallery.scrollLeft/Math.max(1,gallery.clientWidth)):0;
@@ -1843,15 +1804,10 @@ if(['p','div','li','br'].includes(name))parent.append(document.createElement('br
 for(const child of Array.from(source.body.firstElementChild?.childNodes||[]))appendSafe(child,target);
 const accessLabel=$('detailAccessLabel');if(accessLabel)accessLabel.textContent=readonly?'Stambo.i / Просмотр':'Stambo.i / Модерация';
 const actions=$('actions');actions.replaceChildren();
-const isTestDraft=/(?:^|[-_])(test|panel-test)(?:$|[-_])/i.test(d.id)||/ТЕСТ СВЯЗИ/i.test(String(d.text||''));
-const reviewable=['queued','sent','awaiting_edit','edit_requested','failed'].includes(d.meta.status);
 if(d.privatePreview){privateModaActions(d,actions);
-}else if(reviewable&&!readonly&&pwaSession&&!isTestDraft){
- const buttons=[['Запросить правки','edit','secondary'],['Отклонить','no','secondary'],['Опубликовать','ok','']];
- buttons.forEach(([name,action,css])=>{const btn=document.createElement('button');btn.className=css;btn.textContent=name;btn.onclick=()=>act(action,d);if(action==='ok'&&d.ready===false){btn.disabled=true;btn.textContent='Фото готовятся'}actions.append(btn)});
 }else{
  const p=document.createElement('span');p.className='eyebrow';
- p.textContent=isTestDraft?'Технический тест · не публиковать':readonly?'Только просмотр':d.meta.status==='published'?'Опубликовано':d.meta.status==='rejected'?'Отклонено':d.meta.status==='uncertain'?'Отправка требует проверки · повтор заблокирован':d.meta.status==='publishing'?'Отправка выполняется':d.meta.status==='queued'?'Ожидает одобрения':'Материал обработан';
+ p.textContent=d.meta.status==='published'?'Опубликовано':'Отклонено';
  actions.append(p);
 }
  detail.scrollTop=top;
@@ -1895,50 +1851,6 @@ async function privateModaAct(action,d){
   privatePublisher.open(d,{edit:action==='edit'});
  }catch(e){if(!signal.aborted)alert('Не удалось открыть публикацию: '+e.message)}
  finally{modaAction=false}
-}
-function setModaDecision(id,status){
- modaDecisionVersion++;
- const row=publicModa.find(x=>x.id===id);if(row)row.meta.status=status;
- if(active?.id===id)closeModaDetail();
- render();
-}
-async function act(action,d){
- if(d.privatePreview||modaAction)return;
- if(pwaSession){
-  const signal=authScope.signal;
-  if(action==='edit'){
-   const notes=prompt('Что изменить в черновике? Опиши правки для редакции:');
-   if(notes===null)return;
-   if(notes.trim().length<3){alert('Напиши, что нужно исправить.');return}
-   modaAction=true;
-   try{
-    await publishApi({action:'edit',session:pwaSession,id:d.id,notes:notes.trim()},signal);
-    if(signal.aborted)return;
-    setModaDecision(d.id,'edit_requested');
-    alert('Правки сохранены в My Space. В Telegram ничего не отправлено.');
-   }catch(e){if(!signal.aborted)alert('Не удалось сохранить правки: '+e.message)}finally{modaAction=false}
-   return;
-  }
-  const msg=action==='ok'?'Подтвердить публикацию этого поста?':'Отклонить этот черновик?';
-  if(!confirm(msg))return;
-  modaAction=true;
-  try{
-   const result=await publishApi({action:action==='ok'?'publish':'reject',session:pwaSession,id:d.id,revision:d.revision},signal);
-   if(signal.aborted)return;
-   if(!result.ok)throw Error('not completed');
-   setModaDecision(d.id,action==='ok'?'published':'rejected');
-   alert(action==='ok'?'Опубликовано в Telegram-канале.':'Черновик отклонён в My Space. Telegram не задействован.');
-  }catch(e){
- if(signal.aborted)return;
- const messages={telegram_configuration_required:'Публикация пока не подключена: серверу нужен токен и ID канала.',draft_changed:'Черновик изменился. Обнови список и просмотри новую версию перед публикацией.',revision_required:'Обнови приложение и заново открой черновик.',draft_not_ready:'Фотографии ещё готовятся. Обнови список немного позже.',editing_in_progress:'Редакция сейчас исправляет этот материал. Дождись завершения.',delivery_unconfirmed:'Результат отправки требует проверки. Повторная отправка заблокирована, чтобы не создать дубль.',already_processing:'Отправка уже выполняется.',caption_too_long:'Подпись слишком длинная. Запроси сокращение текста.'};
- Object.assign(messages,{telegram_bot_not_allowed:'У бота нет доступа к каналу.',telegram_bot_not_admin:'У бота нет права публиковать в канале.',telegram_chat_not_found:'Telegram не нашёл канал публикации.',telegram_token_invalid:'Нужно проверить подключение Telegram-бота.',media_download_failed:'Не удалось загрузить одно из фото. Попробуй ещё раз немного позже.',media_format_invalid:'Одно из фото имеет неподдерживаемый формат. Запроси замену фотографии.',media_size_invalid:'Одно из фото превышает допустимый размер.',telegram_media_fetch_failed:'Telegram не смог получить фото. Обнови приложение и повтори.',telegram_media_invalid:'Telegram отклонил одно из изображений. Запроси замену фотографии.',caption_invalid:'Telegram не принял оформление подписи. Запроси исправление текста.'});
- alert((e.name==='TimeoutError'?'Время ожидания истекло. Проверь статус отправки перед повтором.':messages[e.message]||'Действие не выполнено: '+e.message)+(e.telegramDescription?'\n\nTelegram: '+e.telegramDescription:''));await load({refresh:true});
- }finally{modaAction=false}
-  return;
- }
- // Legacy Telegram Mini App decision transport has been retired.
- showPwaGate(true);
- $('pwaLoginStatus').textContent='Войди в My Space по паролю, чтобы управлять черновиками.';
 }
 $('back').onclick=()=>{closeModaDetail();if(msNoticeReturn)msReturnOrHub()};
 function setModaMode(value){mode=value;if(publicAt||privateAt)render();if(needsPrivate())load()}
@@ -2212,8 +2124,8 @@ async function fetchOura(){
   setValue('ouraStatus',ouraStatusMessage(data));return true;
  }catch{if(!signal.aborted)setValue('ouraStatus',ouraLive?'Не удалось обновить. Показаны последние данные Oura.':'Не удалось получить данные. Проверь соединение и открой раздел снова.');return false}
 }
-$('filters').onclick=e=>{const btn=e.target.closest('[data-filter]');if(!btn)return;filter=btn.dataset.filter;if(filter!=='all'&&filter!=='picks')modaFilter='all';$('filters').querySelectorAll('.tab').forEach(t=>t.classList.toggle('active',t===btn));if(publicAt||privateAt)render();if(needsPrivate())load()};
-$('modaCategories').onclick=e=>{const btn=e.target.closest('[data-moda-category]');if(!btn||btn.dataset.modaCategory===modaFilter)return;modaFilter=btn.dataset.modaCategory;render()};
+
+
 
 async function msOpenNoticeTarget(target){
  if(target.space==='notifications'){showSpace('notifications');notices.message(target.id==='build'?'Не удалось развернуть обновление. Рабочая версия сохранена; причину можно проверить в GitHub Actions.':'Редакция сообщила о проблеме подготовки материала. Причина указана в уведомлении; остальные разделы продолжают работать.');return}

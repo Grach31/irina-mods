@@ -146,8 +146,7 @@ async function main(){
 
  const dialog = page.locator('.moda-publish-dialog');
  const openCard = async category => {
-  await page.locator('#modaCategories [data-moda-category="'+category+'"]').click();
-  await page.locator('#list .draft').first().click();
+  await page.locator('#list .draft').filter({has:page.getByRole('heading',{name:drafts[category].title,exact:true})}).click();
   await page.locator('#detail.visible').waitFor();
   assert.equal(await page.locator('#detailTitle').textContent(), drafts[category].title);
  };
@@ -233,11 +232,12 @@ async function main(){
   await back();
 
   // 5. The queue now holds accessories and the failed jewelry draft; history holds the rest.
-  await page.locator('#modaCategories [data-moda-category="all"]').click();
-  // Public catalog drafts (if a catalog was built) share the list; check only these private drafts.
+  assert.equal(await page.locator('#modaCategories,#filters').count(),0);
+  // Only private drafts remain in the active list.
   const ours = new Set(Object.values(drafts).map(d => d.title));
   const pending = (await page.locator('#list .draft h3').allTextContents()).filter(t => ours.has(t));
   assert.deepEqual(pending.sort(), [drafts.accessories.title, drafts.jewelry.title].sort());
+  assert.equal(await page.locator('#list .draft').count(),2);
   await page.locator('#published').click();
   await page.waitForFunction(() => document.querySelectorAll('#list .draft').length >= 3);
   const history = (await page.locator('#list .draft h3').allTextContents()).filter(t => ours.has(t));

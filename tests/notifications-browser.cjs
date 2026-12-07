@@ -9,7 +9,7 @@ const {chromium}=require('playwright');const assert=require('node:assert/strict'
  await page.route('**/telegram.org/**',r=>r.fulfill({contentType:'text/javascript',body:''}));
  await page.route('**/vendor/supabase-2.105.0.js',r=>r.fulfill({contentType:'text/javascript',body:`window.supabase={createClient(){return {auth:{getSession:async()=>({data:{session:{access_token:'eyJ.test.token',user:{id:'9983fe8e-9a69-4ed5-b8ec-f8e056c2f280'}}}}),signOut:async()=>({})}}} }`}));
  await page.route('**/functions/v1/myspace-pwa',r=>r.fulfill({headers,json:{token:'a'.repeat(64),can_moderate:true}}));
- await page.route('**/functions/v1/myspace-publish',r=>r.fulfill({headers,json:{items:[]}}));
+ await page.route('**/functions/v1/myspace-publish',r=>r.fulfill({headers,json:{items:[{draft_id:'2026-11-14-mix-knit-and-satin',status:'published'}]}}));
  await page.route('**/functions/v1/myspace-notifications',async r=>{
   const b=r.request().postDataJSON();if(offline)return r.abort('internetdisconnected');
   let data={ok:true};if(b.action==='count')data={unread};if(b.action==='list')data={items:[item],more:false,prefs,server_time:now};if(b.action==='read'||b.action==='read_all'){unread=0;item.read_at=now}if(b.action==='preferences')data={prefs,public_key:'A'.repeat(87)};

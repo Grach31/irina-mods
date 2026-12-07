@@ -36,10 +36,10 @@ const server = http.createServer((req, res) => {
   }
 });
 
-const content = id => ({
-  id, title: 'Проверка макета', text: 'Технический пример для браузерного теста.',
+const content = (id,status='queued') => ({
+  id, title: status==='queued'?'Публичный черновик — не показывать':'Проверка макета', text: 'Технический пример для браузерного теста.',
   type:'picks', ready:true, revision:'a'.repeat(64), image:'media/fixture.webp',
-  meta:{status:'queued',created_at:'2026-11-25',image:'media/fixture.webp'},
+  meta:{status,created_at:'2026-11-25',image:'media/fixture.webp'},
 });
 const notice = {
   id:'11111111-1111-4111-8111-111111111111', created_at:'2026-11-25T06:00:00Z',
@@ -105,7 +105,7 @@ async function verify(engine, browser, width) {
     if (isImage(url.pathname)) return route.fulfill({body:fallbackArt,contentType:'image/webp'});
     return route.abort();
   });
-  await page.route('**/catalog.json*', route => route.fulfill({json:{items:[content('fixture')]}}));
+  await page.route('**/catalog.json*', route => route.fulfill({json:{items:[content('fixture'),content('fixture-history','published')]}}));
   await page.route('**/china-finds.json*', route => {
     findsReads++;
     return route.fulfill({json:{schema_version:1,items:products}});
@@ -157,10 +157,9 @@ async function verify(engine, browser, width) {
   await page.locator('#openFinds').click();
   await page.getByText(products[0].title,{exact:true}).waitFor();
   await screenshot(page,engine,width,'03-finds');
-  await page.locator('[data-finds-category="Обувь"]').click();
-  assert.equal(await page.locator('.finds-card').count(),1);
-  await page.locator('[data-finds-category="Сумки"]').click();
-  await page.getByRole('button',{name:'Смотреть →'}).click();
+  assert.equal(await page.locator('.finds-card').count(),products.length);
+  assert.equal(await page.locator('[data-finds-category]').count(),0);
+  await page.locator('.finds-card').filter({hasText:products[0].title}).getByRole('button',{name:'Смотреть →'}).click();
   const direct=page.getByRole('link',{name:'Открыть на Wildberries'});
   assert.equal(await direct.getAttribute('href'),products[0].url);
   await page.locator('.finds-product .finds-photos').evaluate(el=>{el.scrollLeft=el.clientWidth});
@@ -207,16 +206,24 @@ async function verify(engine, browser, width) {
   ]) {
     await page.locator('#open'+entry).click();
     await page.locator('#'+section).waitFor();
-    if(entry==='Notifications')await page.getByText(notice.title).waitFor();
-    if(entry==='Moda')await page.locator('.draft').first().waitFor();
-    if(entry==='Fashion')await page.locator('.fashion-story').first().waitFor();
+    if(entry==='Notifications'){await page.getByText(notice.title).waitFor();assert.equal(await page.locator('[data-notice-filter]').count(),0)}
+    if(entry==='Moda'){
+      await page.waitForFunction(()=>document.querySelector('#pending').textContent==='0'&&document.querySelector('#published').textContent==='1');
+      assert.equal(await page.locator('#list .draft').count(),0);
+      assert.equal(await page.locator('#filters,#modaCategories').count(),0);
+      await page.locator('#navPublished').click();
+      await page.locator('#list .draft').first().waitFor();
+      assert.equal(await page.locator('#list .draft').count(),1);
+      assert.equal(await page.locator('#list .draft h3').textContent(),'Проверка макета');
+    }
+    if(entry==='Fashion'){await page.locator('.fashion-story').first().waitFor();assert.equal(await page.locator('#fashionFilters').count(),0)}
     const overflow=await page.locator('#'+section).evaluate(el=>el.scrollWidth>el.clientWidth+1);
     assert.equal(overflow,false,section+' exceeds its visible width');
     await screenshot(page,engine,width,image);
     if(entry==='Moda'){
       await page.locator('.draft').first().click();
       await page.locator('#detail.visible').waitFor();
-      await screenshot(page,engine,width,'06-moda-detail');await page.locator('#back').click();
+      await screenshot(page,engine,width,'06-moda-detail');await page.locator('#back').click();await page.locator('#navPending').click();
     }
     if(entry==='Fashion'){
       await page.locator('.fashion-story').first().click();

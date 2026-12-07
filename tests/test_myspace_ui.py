@@ -96,13 +96,23 @@ class MySpaceReleaseTests(unittest.TestCase):
         self.assertIn('src="gestures.js?', self.html)
         self.assertTrue((APP / 'gestures.js').is_file())
 
-    def test_moderation_buttons_for_queued_drafts(self):
-        self.assertIn("const reviewable=['queued','sent','awaiting_edit','edit_requested','failed'].includes(d.meta.status)", self.html)
-        self.assertIn("reviewable&&!readonly&&pwaSession&&!isTestDraft", self.html)
-        self.assertIn("['Опубликовать','ok','']", self.html)
-        self.assertIn("['Отклонить','no','secondary']", self.html)
-        self.assertIn("Технический тест · не публиковать", self.html)
-        self.assertIn("Ожидает одобрения", self.html)
+    def test_private_drafts_and_read_only_public_history(self):
+        self.assertIn("return ['published','rejected'].includes(d.meta.status);", self.html)
+        self.assertIn("d.privatePreview===true&&", self.html)
+        self.assertIn("['Редактировать','edit','secondary']", self.html)
+        self.assertIn("['Отклонить','reject','secondary']", self.html)
+        self.assertIn("['Опубликовать в Telegram','publish','']", self.html)
+        self.assertNotIn("async function act(action,d)", self.html)
+        self.assertIn('id="navPublished"', self.html)
+
+    def test_editorial_category_filters_removed(self):
+        for token in ('id="filters"', 'id="modaCategories"', 'id="findsFilters"',
+                      'id="fashionFilters"', 'data-notice-filter=', 'data-finds-category=',
+                      'data-moda-category=', 'data-filter='):
+            self.assertNotIn(token, self.html)
+        for token in ('id="findsSearch"', 'id="findsSaved"', 'id="noticesReadAll"',
+                      'id="sleepRange"', 'id="activityMeasure"'):
+            self.assertIn(token, self.html)
 
     def test_retired_sections_are_not_rendered_or_loaded(self):
         for token in ('id="openReels"', 'id="openTrends"', 'id="reelsSpace"',

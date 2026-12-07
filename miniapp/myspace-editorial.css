@@ -201,9 +201,9 @@ button:focus-visible, a:focus-visible, input:focus-visible {
 }
 .finds-banner h1 { margin: 0 0 4px; font: 600 clamp(30px, 7.8vw, 42px)/1 var(--ms-serif); letter-spacing: -.045em; }
 .finds-banner p { margin: 0; color: var(--ms-sub); font-size: 13px; }
-.finds-filters { display: flex; gap: 5px; overflow: auto; scrollbar-width: none; margin: -2px 0 12px; padding: 3px; }
-.finds-filters button, .finds-primary { border: 0; border-radius: 99px; padding: 8px 11px; background: var(--ms-wash); color: var(--ms-text); white-space: nowrap; min-height: 36px; }
-.finds-filters button[aria-pressed="true"], .finds-primary { background: var(--ms-primary); color: var(--ms-primary-text); }
+
+.finds-primary { border: 0; border-radius: 99px; padding: 8px 11px; background: var(--ms-wash); color: var(--ms-text); white-space: nowrap; min-height: 36px; }
+.finds-primary { background: var(--ms-primary); color: var(--ms-primary-text); }
 .finds-search { margin-bottom: 10px; }
 .finds-search label { display: block; font-size: 13px; margin: 0 0 4px 5px; }
 .finds-search input { width: 100%; min-height: 43px; padding: 8px 12px; border: 1px solid var(--ms-line); border-radius: 12px; background: var(--ms-card); color: var(--ms-text); font-size: 16px; }

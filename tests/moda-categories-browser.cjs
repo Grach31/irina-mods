@@ -1,4 +1,4 @@
-// Private Moda category filters in a mobile browser.
+// Private Moda unfiltered list, category labels and galleries in a mobile browser.
 // node tests/moda-categories-browser.cjs [DIR]
 // DIR may hold real drafts/<id>/ folders (manifest.json and JPEGs) read back from private Storage.
 // Without DIR the test builds one card per category plus a legacy v1 preview without category.
@@ -107,48 +107,36 @@ async function main(){
   await page.waitForFunction(() => document.querySelector('#pwaBoot').classList.contains('hidden') && document.querySelector('#pwaGate').classList.contains('hidden'));
   await page.locator('#openModa').click();
   await page.waitForFunction(n => document.querySelectorAll('#list .draft').length >= n, manifests.length);
-  const tabs = page.locator('#modaCategories');
-  assert.equal(await tabs.isVisible(), true, 'category tabs visible for the owner');
-  assert.deepEqual(await tabs.locator('button').allTextContents(), ['Все категории',...Object.values(LABELS)]);
+  assert.equal(await page.locator('#modaCategories,#filters').count(),0);
   const all = await cards();
+  assert.equal(all.length,manifests.length,'only private drafts in the active queue');
   for (const m of manifests) {
    const shown = all.filter(c => c.title === (m.title || c.title) && (m.category ? c.label === LABELS[m.category] : c.label === 'Приватная подборка'));
    assert(shown.length >= 1, 'card for ' + m.id);
   }
   const before = storage.length;
   for (const [category,label] of Object.entries(LABELS)) {
-   await tabs.locator('[data-moda-category="'+category+'"]').click();
-   const visible = await cards(), expected = manifests.filter(m => m.category === category);
-   assert.equal(visible.length, expected.length, category);
-   assert(visible.every(c => c.label === label), category + ' labels');
-   assert.deepEqual(visible.map(c => c.title).sort(), expected.map(m => m.title).sort());
-   assert.equal(await tabs.locator('[aria-pressed="true"]').textContent(), label);
-   assert.match(await page.locator('#count').textContent(), new RegExp('^' + expected.length + ' '));
+   const expected = manifests.filter(m => m.category === category);
+   const visible = all.filter(c=>c.label===label);
+   assert.equal(visible.length,expected.length,category);
+   assert.deepEqual(visible.map(c=>c.title).sort(),expected.map(m=>m.title).sort());
    if (!expected.length) continue;
-   await page.locator('#list .draft').first().click();
+   await page.locator('#list .draft').filter({has:page.getByRole('heading',{name:expected[0].title,exact:true})}).first().click();
    await page.locator('#detail.visible').waitFor();
-   assert.equal(await page.locator('#detailType').textContent(), label);
-   const title = await page.locator('#detailTitle').textContent();
-   assert(expected.some(m => m.title === title));
-   const text = (await page.locator('#postText').textContent()).trim();
-   assert(!text.startsWith(title), 'title is not repeated in the text');
-   await page.waitForFunction(() => document.querySelectorAll('#gallery .slide img').length === 4 && document.querySelector('#gallery').scrollLeft === 0);
-   await page.waitForFunction(() => document.querySelector('#gallery .slide img').naturalWidth > 0);
-   if (await page.locator('#galleryNext').isVisible()) await page.locator('#galleryNext').click();
+   assert.equal(await page.locator('#detailType').textContent(),label);
+   const title=await page.locator('#detailTitle').textContent();
+   assert(expected.some(m=>m.title===title));
+   const text=(await page.locator('#postText').textContent()).trim();
+   assert(!text.startsWith(title),'title is not repeated in the text');
+   await page.waitForFunction(()=>document.querySelectorAll('#gallery .slide img').length===4&&document.querySelector('#gallery').scrollLeft===0);
+   await page.waitForFunction(()=>document.querySelector('#gallery .slide img').naturalWidth>0);
+   if(await page.locator('#galleryNext').isVisible())await page.locator('#galleryNext').click();
    await page.locator('#back').click();
-   await page.waitForFunction(() => !document.querySelector('#detail').classList.contains('visible'));
+   await page.waitForFunction(()=>!document.querySelector('#detail').classList.contains('visible'));
   }
-  const opened = storage.filter(x => x !== 'jpeg').length;
-  assert.equal(storage.slice(before).filter(x => x !== 'jpeg').length, 0, 'filters do not re-read the catalog');
-  await tabs.locator('[data-moda-category="all"]').click();
-  assert.equal((await cards()).length, all.length);
-  await tabs.locator('[data-moda-category="bags"]').click();
-  await page.locator('#filters [data-filter="looks"]').click();
-  assert.equal(await tabs.isVisible(), false, 'tabs hidden for looks');
-  assert.equal(await page.locator('#filters .tab.active').textContent(), 'Образы');
-  await page.locator('#filters [data-filter="all"]').click();
-  assert.equal(await tabs.locator('[aria-pressed="true"]').textContent(), 'Все категории', 'leaving picks resets the category');
-  assert.equal((await cards()).length, all.length);
+  const opened=storage.filter(x=>x!=='jpeg').length;
+  assert.equal(storage.slice(before).filter(x=>x!=='jpeg').length,0,'opening cards does not re-read the catalog');
+  assert.equal((await cards()).length,all.length);
   assert.deepEqual(errors, []);
   console.log(JSON.stringify({result:'PASS',cards:all.length,categories:Object.fromEntries(Object.keys(LABELS).map(c => [c, manifests.filter(m => m.category===c).length])),
    storageRequests:storage.length,metadataRequests:opened}));

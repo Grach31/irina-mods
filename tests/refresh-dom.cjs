@@ -13,7 +13,7 @@ const fs=require('node:fs'),path=require('node:path'),assert=require('node:asser
    const b=JSON.parse(opts.body);key=(url.includes('myspace-pwa')?'pwa:':url.includes('myspace-publish')?'publish:':'notices:')+b.action;
    if(key==='pwa:oura_read')data={sleep:{score:80,detail:{}},readiness:{score:81},activity:{score:70},history:[]};
    else if(key.startsWith('pwa:'))data={token:'a'.repeat(64),can_moderate:true};
-   else if(key==='publish:list')data={items:[]};
+   else if(key==='publish:list')data={items:[{draft_id:'2026-11-14-mix-knit-and-satin',status:'published'}]};
    else if(key==='notices:count')data={unread:0};
    else if(key==='notices:list')data={items:[],more:false,prefs,server_time:new Date().toISOString()};
    else if(key==='notices:preferences')data={prefs,public_key:'A'.repeat(87)};
@@ -30,7 +30,7 @@ const fs=require('node:fs'),path=require('node:path'),assert=require('node:asser
  const settle=async(check,label,attempts=200)=>{for(let i=0;i<attempts;i++){if(check())return;await new Promise(r=>setTimeout(r,5))}throw Error('Timed out: '+label)};
  const click=id=>doc.getElementById(id).click(),get=id=>doc.getElementById(id);
  await settle(()=>get('pwaBoot').classList.contains('hidden'),'boot');
- assert.equal(count('catalog.json'),0);click('openModa');await settle(()=>doc.querySelector('#list .draft'),'Moda entry');
+ assert.equal(count('catalog.json'),0);click('openModa');click('navPublished');await settle(()=>doc.querySelector('#list .draft'),'Moda history entry');
  function touch(target,name,x,y){const e=new window.Event(name,{bubbles:true,cancelable:true});const t={clientX:x,clientY:y};Object.defineProperties(e,{touches:{value:name==='touchend'?[]:[t]},changedTouches:{value:[t]}});target.dispatchEvent(e);return e}
  function drag(target,distance=110){touch(target,'touchstart',180,100);touch(target,'touchmove',180,122);const move=touch(target,'touchmove',180,100+distance);touch(target,'touchend',180,100+distance);if(move.defaultPrevented)target.click();return move}
  async function refresh(target,key){const before=count(key);assert.equal(drag(target).defaultPrevented,true);await settle(()=>count(key)>before&&!get('pullIndicator').classList.contains('loading'),'refresh '+key);assert.equal(get('pullMessage').textContent,'Обновлено');assert.equal(count(key),before+1,'one request per pull: '+key)}
