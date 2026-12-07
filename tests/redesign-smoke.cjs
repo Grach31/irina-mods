@@ -180,7 +180,7 @@ async function verify(engine, browser, width) {
   assert(publish.includes('editorial_preview')&&!publish.includes('editorial_publish'));
   await touch(page,'#findsSpace','touchstart',{clientX:5,clientY:190});
   await touch(page,'#findsSpace','touchend',{clientX:170,clientY:190});
-  await page.locator('.finds-card').waitFor();
+  await page.waitForFunction(count=>document.querySelectorAll('.finds-card').length===count,products.length);
   await page.locator('#findsSaved').click();
   assert.equal(await page.locator('.finds-card').count(),1);
   await page.reload();
