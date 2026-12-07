@@ -72,9 +72,37 @@ session is dropped before the photo is acquired and before rendering.
 original only on demand. The original bytes are hashed again and the byte
 count must match the manifest before a Blob URL is shown. `index.html` merges
 the owner rows with the static catalog, marks them as
-«Приватный черновик», disables Telegram editorial actions for them and shows
-the original caption, credit, license and museum source. The public catalog
-rendering is unchanged for everyone else.
+«Приватный черновик», and shows the original caption, credit, license and
+museum source. The owner can open «Опубликовать в Telegram» from a private card
+to check eligibility and review the exact post.
+
+## Manual publication to Stambo.i
+
+The existing `myspace-publish` function authorizes the owner before reading the
+private manifest. The request names the story and includes the SHA-256 of the
+manifest currently shown in My Space. On each preview and publish request, the
+server verifies the raw Storage manifest, the archive and source links, photo
+attribution, public rights, and the original JPEG path, size and SHA-256. A
+private-use declaration or unverified rights blocks the action with an
+explanation in the dialog.
+
+After review of public usage rights and source attribution, the owner can
+approve a specific stored version with `MYSPACE_HISTORY_PUBLICATION_APPROVALS`.
+This Edge Function secret is a JSON object mapping story ID to the SHA-256 of
+the exact stored manifest bytes from the verified delivery. An empty map
+allows zero private publications. The server requires verified CC0 1.0 or a
+Public Domain Mark 1.0 on both the manifest and photo. The manifest's
+`publication_allowed=false` remains the private-delivery marker.
+
+My Space uses the same modal as public history. It shows the full text,
+attribution, links and decoded original from the owner-only Storage reader.
+The owner's explicit confirmation sends the server-built plan for that
+revision. The shared editorial state stores the post link and checkpoints
+accepted parts under the same story ID as the public catalog. On a confirmed
+rejection, reopening the preview can resume the unsent parts. If the result
+is uncertain, publication stays blocked until manual verification.
+Deploy the updated Edge Function before rolling out the UI. Grant publication
+approval only to individual manifest revisions that passed rights review.
 
 ## Idempotency and integrity
 
@@ -100,8 +128,13 @@ itself shows the license next to the source and credit.
   duplicate folder rows.
 - `tests/private-history-dom.cjs` — logout during load: reader closed, Blob
   released, cache/DOM cleared, late result ignored.
-- `tests/history-license-dom.cjs` — source, credit and `CC0 1.0` license are
-  shown; no Telegram action on a private card.
+- `tests/history-license-dom.cjs` — owner action, source, credit, license,
+  full original preview, explicit confirmation, post link and rights refusal.
+- `tests/editorial-publication.test.mjs` and
+  `tests/private-history-publication-access.test.mjs` — publication using the
+  stored PH9873 and Claire McCardell cards, owner access, revision binding,
+  exact JPEG bytes, duplicate prevention and partial/uncertain recovery.
+  Telegram transport is mocked.
 - `tests/fixtures/history/` — committed small contract fixture shared with
   GCC (`history-manifest.json`, `history-original.jpg`).
 - Real RLS on an isolated Supabase is **blocked**: no isolated project,

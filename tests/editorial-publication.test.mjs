@@ -1,8 +1,10 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import {createHash} from 'node:crypto';
+import {readFileSync} from 'node:fs';
 import {buildEditorial,handleEditorial,findsPhoto} from '../supabase/functions/myspace-publish/editorial.ts';
 import {approvedPrivateFashion} from '../supabase/functions/myspace-publish/private-fashion-publish.ts';
+import {approvedPrivateHistory} from '../supabase/functions/myspace-publish/private-history-publish.ts';
 import {downloadPublicationPhotos,visibleCaption} from '../supabase/functions/myspace-publish/core.ts';
 const photo='https://brand.example/photo.jpg';
 const news={id:'news-1',title:'Новая коллекция',summary:'Краткая выжимка.',why:'Почему это интересно.',source:'Издание',url:'https://source.example/article',image_url:photo,image_credit:'Бренд / Издание'};
@@ -17,8 +19,9 @@ test('Time Machine preserves every displayed original field, photograph, caption
 test('long full text splits without truncation, broken HTML or surrogate pairs',()=>{
  const text='Очень длинный исходный текст 🤍 '.repeat(500);const p=buildEditorial('history',{...history,description:text});assert(p.parts.length>2);const chunks=p.parts.filter(x=>x.kind==='text').map(x=>visibleCaption(x.html));assert(chunks.join('').includes(text));for(const part of p.parts)assert(visibleCaption(part.html).length<=(part.kind==='media'?1024:4096));
 });
-function fixture({item=news,space='fashion',mode='ok',convertWebp,privateFashion}={}){
+function fixture({item=news,space='fashion',mode='ok',convertWebp,privateFashion,privateHistory}={}){
  let row=null,sendCount=0,photos=0,failedOnce=false,checkpoints=0;let photoTail=0;const sends=[];
+ const uploaded=[];
  const response=(x,status=200)=>new Response(JSON.stringify(x),{status});
  const fetcher=async(url,opts={})=>{
   url=String(url);
@@ -26,6 +29,7 @@ function fixture({item=news,space='fashion',mode='ok',convertWebp,privateFashion
    if(space==='finds')assert.equal(opts.redirect,'error');photos++;if(mode==='image403'||(mode==='fallback'&&url===photo))return response({},403);if(mode==='webp'){const b=new Uint8Array(132);b.set(Buffer.from('RIFF'));b.set(Buffer.from('WEBP'),8);return new Response(b)}return new Response(new Uint8Array([255,216,255,...Array(197).fill(photoTail+(mode==='distinctAlbum'?Number(url.match(/(\d+)\.jpg$/)?.[1]||0):0))]))}
   if(url.includes('api.telegram.org/')){
    sendCount++;const method=url.split('/').at(-1);sends.push(method);
+   if(method==='sendPhoto')uploaded.push(Buffer.from(await opts.body.get('photo').arrayBuffer()));
    if(method==='sendMessage'&&!failedOnce&&mode==='failSecond'){failedOnce=true;return response({ok:false,error_code:400,description:'Bad Request'},400)}
    if(method==='sendMessage'&&mode==='timeoutSecond')throw Error('network');
    return response({ok:true,result:method==='sendMediaGroup'?JSON.parse(opts.body.get('media')).map((_,i)=>({message_id:100+sendCount+i})):{message_id:100+sendCount}});
@@ -44,8 +48,8 @@ function fixture({item=news,space='fashion',mode='ok',convertWebp,privateFashion
   }
   if(name==='ms_ep_fail'){row.status=p.p_status;return true}throw Error(name);
  };
- const c={fetcher,convertWebp,privateFashion,rpc,db:async()=>row?[row]:[],hash:async s=>createHash('sha256').update(s).digest('hex'),credentials:async()=>({token:'test-token',channel:'@stamboi'})};
- return {call:(action,extra={})=>handleEditorial({action,space,id:item.id,...extra},c),get:()=>({row,sendCount,sends,photos,checkpoints}),changePhoto:()=>photoTail++};
+ const c={fetcher,convertWebp,privateFashion,privateHistory,includePrivate:!!privateHistory,rpc,db:async()=>row?[row]:[],hash:async s=>createHash('sha256').update(s).digest('hex'),credentials:async()=>({token:'test-token',channel:'@stamboi'})};
+ return {call:(action,extra={})=>handleEditorial({action,space,id:item.id,...extra},c),get:()=>({row,sendCount,sends,photos,checkpoints,uploaded}),changePhoto:()=>photoTail++};
 }
 test('preview is read-only; publication needs its exact approved revision and blocks repeats',async()=>{
  const f=fixture();const p=await f.call('editorial_preview');assert.equal(f.get().sendCount,0);assert.equal(f.get().row,null);
@@ -56,6 +60,106 @@ test('preview is read-only; publication needs its exact approved revision and bl
 test('a changed photo or inaccessible media cannot be sent under the old approval',async()=>{
  const f=fixture();const p=await f.call('editorial_preview');f.changePhoto();assert.equal((await f.call('editorial_publish',{revision:p.body.revision})).body.error,'editorial_changed');assert.equal(f.get().sendCount,0);
  const missing=fixture({mode:'image403'});assert.equal((await missing.call('editorial_preview')).body.error,'media_download_failed');assert.equal(missing.get().row,null);
+});
+function privateHistoryFixture({name='history-decade',mode,transform=()=>{}}={}){
+ const read=ext=>readFileSync(new URL('./fixtures/history/'+name+ext,import.meta.url));
+ const item=JSON.parse(read('-manifest.json'));
+ const original=read(name==='history-decade'?'.jpg':'-original.jpg');
+ transform(item);
+ let manifest=Buffer.from(JSON.stringify(item)),photo=original;
+ const revision=createHash('sha256').update(manifest).digest('hex');
+ const requests=[];
+ let approvals=JSON.stringify({[item.id]:revision});
+ const privateHistory=(id,hash)=>approvedPrivateHistory(id,hash,approvals,async path=>{
+  requests.push(path);
+  if(path==='history/'+item.id+'/manifest.json')return new Response(manifest);
+  if(path===item.original_object)return new Response(photo);
+  throw Error('Unexpected private object: '+path);
+ });
+ const catalogItem={...item,photos:[{...item.photos[0],url:'https://brand.example/archive.jpg'}]};
+ const f=fixture({item:catalogItem,space:'history',mode,privateHistory});
+ return {
+  ...f,item,original,requests,revision,
+  preview:()=>f.call('editorial_preview',{history_revision:revision}),
+  publish:approved=>f.call('editorial_publish',{history_revision:revision,revision:approved}),
+  revoke:()=>{approvals='{}'},
+  changeManifest:()=>{manifest=Buffer.concat([manifest,Buffer.from('\n')])},
+  changeOriginal:()=>{photo=Buffer.from(original);photo[photo.length-1]^=1},
+ };
+}
+test('existing private Time Machine cards preserve copy and publish exactly the original JPEG after confirmation',async()=>{
+ for(const name of ['history','history-decade']){
+  const f=privateHistoryFixture({name}),p=await f.preview();
+  assert.equal(p.status,200,JSON.stringify(p.body));
+  assert.equal(p.body.history_revision,f.revision);
+  assert.equal(p.body.photos.length,1);
+  assert.match(p.body.photos[0],new RegExp(f.item.original_sha256));
+  for(const copy of [f.item.title,f.item.period,f.item.description,f.item.then,f.item.now,f.item.photos[0].caption,f.item.photos[0].credit]){
+   assert(p.body.plain.includes(copy));
+  }
+  for(const url of [f.item.source_url,f.item.photos[0].source_url,f.item.license,f.item.source_license].filter(Boolean)){
+   assert(p.body.html.includes(new URL(url).href));
+  }
+  assert.equal(f.get().row,null);
+  assert.equal(f.get().sendCount,0);
+  assert.equal((await f.publish()).body.error,'editorial_changed');
+  const concurrent=await Promise.all([f.publish(p.body.revision),f.publish(p.body.revision)]);
+  const sent=concurrent.find(result=>result.body.status==='published');
+  assert(concurrent.some(result=>['already_processing','already_published'].includes(result.body.error)));
+  assert.equal(sent.body.url,'https://t.me/stamboi/101');
+  assert.equal((await f.call('editorial_status')).body.status,'published');
+  assert.equal((await f.publish(p.body.revision)).body.error,'already_published');
+  // The legacy catalog route shares the same claim even when the story exists there too.
+  const legacy=await f.call('editorial_preview');
+  assert.equal(legacy.status,200);
+  assert.equal((await f.call('editorial_publish',{revision:legacy.body.revision})).body.error,'already_published');
+  assert.deepEqual(f.get().uploaded,[f.original]);
+ }
+});
+test('private Time Machine fails closed on missing public rights, source, attribution, or approval',async()=>{
+ const cases=[
+  ['history_public_rights_required',m=>{m.rights_verified=false;m.private_use_basis={template:'Copyrighted free use'}}],
+  ['history_public_rights_required',m=>{delete m.rights_verified}],
+  ['history_public_rights_required',m=>{m.photos[0].license='https://creativecommons.org/licenses/by/4.0/'}],
+  ['history_source_required',m=>{m.photos[0].source_url='http://archive.example/item'}],
+  ['history_attribution_required',m=>{m.photos[0].credit=' '}],
+  ['editorial_changed',m=>{m.original_object='drafts/another-owner/private.jpg'}],
+ ];
+ for(const [code,transform] of cases){
+  const f=privateHistoryFixture({transform});
+  assert.equal((await f.preview()).body.error,code);
+  assert.equal(f.requests.length,1);
+  assert.equal(f.get().row,null);
+  assert.equal(f.get().sendCount,0);
+ }
+ const f=privateHistoryFixture(),p=await f.preview();
+ f.revoke();
+ assert.equal((await f.publish(p.body.revision)).body.error,'history_publication_approval_required');
+ assert.equal(f.get().sendCount,0);
+});
+test('a replaced manifest or same-size original fails before a private Time Machine claim',async()=>{
+ for(const change of ['changeManifest','changeOriginal']){
+  const f=privateHistoryFixture(),p=await f.preview();
+  f[change]();
+  assert.equal((await f.publish(p.body.revision)).body.error,'editorial_changed');
+  assert.equal(f.get().row,null);
+  assert.equal(f.get().sendCount,0);
+ }
+});
+test('private Time Machine resumes a definite rejection and blocks an ambiguous retry',async()=>{
+ for(const mode of ['failSecond','timeoutSecond']){
+  const f=privateHistoryFixture({mode,transform:m=>{m.description+=' '+m.description.repeat(5)}}),p=await f.preview();
+  assert.equal(p.status,200);
+  assert.equal(p.body.parts.length,2);
+  assert.equal((await f.publish(p.body.revision)).status,mode==='failSecond'?502:503);
+  assert.equal(f.get().row.next_part,1);
+  const reopened=await f.preview();
+  assert.equal(reopened.body.next_part,1);
+  const retry=await f.publish(reopened.body.revision);
+  assert.equal(retry.body.status??retry.body.error,mode==='failSecond'?'published':'delivery_unconfirmed');
+  assert.deepEqual(f.get().sends,mode==='failSecond'?['sendPhoto','sendMessage','sendMessage']:['sendPhoto','sendMessage']);
+  assert.deepEqual(f.get().uploaded,[f.original]);
+ }
 });
 test('Time Machine sends all photos as a single album when appropriate',async()=>{
  const f=fixture({space:'history',item:{...history,photos:[...history.photos,{url:'https://brand.example/second.jpg',caption:'Второе фото',credit:'Музей'}]}});const p=await f.call('editorial_preview');assert.equal(p.body.photos.length,2);const r=await f.call('editorial_publish',{revision:p.body.revision});assert.equal(r.body.status,'published');assert.deepEqual(f.get().sends,['sendMediaGroup']);assert.equal(r.body.message_ids.length,2);

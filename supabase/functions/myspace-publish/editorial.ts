@@ -67,7 +67,7 @@ export function buildEditorial(space:string,item:any,override?:string){
  }else{
   if(!Array.isArray(item.photos)||!item.photos.length)throw Error('editorial_photo_required');
   photos=[...new Set<string>(item.photos.map((p:any)=>https(p.url)))];
-  if(item.id==='style-time-machine-20261204-zarina-gatsiev'){
+  if(!item.history_revision&&item.id==='style-time-machine-20261204-zarina-gatsiev'){
    text=[item.title,item.description].filter(Boolean).join('\n\n');
    footer='<a href="'+escape(https(item.source_url))+'">Фото: '+escape(item.photos[0].credit)+'</a>';
   }else{
@@ -75,6 +75,13 @@ export function buildEditorial(space:string,item:any,override?:string){
    item.then&&'Тогда\n'+item.then,item.now&&'Сейчас\n'+item.now].filter(Boolean).join('\n\n');
   footer=item.photos.map((p:any)=>[p.caption&&escape(p.caption),p.source_url?'<a href="'+escape(https(p.source_url))+'">Источник: '+escape(p.credit||'Архив')+'</a>':p.credit&&escape(p.credit)].filter(Boolean).join('\n')).join('\n\n');
   if(item.source_url&&!item.photos.some((p:any)=>p.source_url===item.source_url))footer+='\n\n<a href="'+escape(https(item.source_url))+'">Источник материала</a>';
+  if(item.history_revision){
+   footer+='\n<a href="'+escape(https(item.photos[0].license))+'">Лицензия фото</a>';
+   for(const source of item.sources){
+    footer+='\n\n<a href="'+escape(https(source.url))+'">'+escape(source.credit||'Источник материала')+'</a>';
+    if(source.license)footer+=' · <a href="'+escape(https(source.license))+'">Лицензия источника</a>';
+   }
+  }
   if(item.photo_note)footer+='\n\n'+escape(item.photo_note);
   }
  }
@@ -91,20 +98,27 @@ export function buildEditorial(space:string,item:any,override?:string){
  if(parts.some(p=>visibleCaption(p.html).length>(p.kind==='media'?1024:4096)))throw Error('editorial_text_invalid');
  return {text,photos,html,plain,parts};
 }
-type PrivateFashion={item:any,mediaFetcher:typeof fetch};
-type Context={includePrivateFashion?:boolean,privateFashion?:(id:string)=>Promise<PrivateFashion>,db:(path:string,method?:string,data?:unknown)=>Promise<any>,rpc:(name:string,data:unknown)=>Promise<any>,hash:(s:string)=>Promise<string>,credentials:()=>Promise<{token:string,channel:string}>,fetcher?:typeof fetch,convertWebp?:(bytes:Uint8Array)=>Promise<Uint8Array>};
+type PrivateEditorial={item:any,mediaFetcher:typeof fetch};
+type Context={includePrivate?:boolean,privateFashion?:(id:string)=>Promise<PrivateEditorial>,privateHistory?:(id:string,revision:unknown)=>Promise<PrivateEditorial>,db:(path:string,method?:string,data?:unknown)=>Promise<any>,rpc:(name:string,data:unknown)=>Promise<any>,hash:(s:string)=>Promise<string>,credentials:()=>Promise<{token:string,channel:string}>,fetcher?:typeof fetch,convertWebp?:(bytes:Uint8Array)=>Promise<Uint8Array>};
 export async function handleEditorial(b:any,c:Context){
  const result=(body:any,status=200)=>({body,status}),fetcher=c.fetcher||fetch;
  const space=String(b.space||''),id=String(b.id||'');
+ const privateHistory=space==='history'&&Object.hasOwn(b,'history_revision');
+ if(privateHistory&&!c.privateHistory)return result({error:'unauthorized'},403);
+ const publicHistoryOnly=c.includePrivate?'':'&plan->0->>private_history=is.null';
  if(b.action==='editorial_list'){
-  const scope=c.includePrivateFashion?'':'&or=(space.neq.fashion,source_id.not.like.fd-*)';
+  const scope=c.includePrivate?'':'&or=(space.neq.fashion,source_id.not.like.fd-*)'+publicHistoryOnly;
   return result({items:await c.db('myspace_editorial_publications?select=space,source_id,status,message_ids,error_code,next_part&limit=1000'+scope)});
  }
  if(!Object.hasOwn(editorialFiles,space)||!(/^[a-zA-Z0-9_.-]{1,200}$/.test(id)))return result({error:'invalid_id'},400);
- if(b.action==='editorial_status')return result((await c.db('myspace_editorial_publications?space=eq.'+space+'&source_id=eq.'+id+'&select=status,message_ids,error_code,next_part'))[0]||{status:'draft'});
+ const readStatus=async()=>(await c.db('myspace_editorial_publications?space=eq.'+space+'&source_id=eq.'+id+'&select=status,message_ids,error_code,next_part'+(space==='history'?publicHistoryOnly:'')))[0]||{status:'draft'};
+ if(b.action==='editorial_status')return result(await readStatus());
  try{
   let item:any,privateMedia:typeof fetch|undefined;
-  if(isPrivateFashionId(space,id)){
+  if(privateHistory){
+   const story=await c.privateHistory!(id,b.history_revision);
+   item=story.item;privateMedia=story.mediaFetcher;
+  }else if(isPrivateFashionId(space,id)){
    if(!c.privateFashion)throw Error('fashion_publication_approval_required');
    const privateEdition=await c.privateFashion(id);
    item=privateEdition.item;privateMedia=privateEdition.mediaFetcher;
@@ -152,9 +166,12 @@ export async function handleEditorial(b:any,c:Context){
    post=buildEditorial(space,{...item,photos:fashionPhotos(item).filter(p=>retained.has(p.url)).map(p=>({...p,rights:'publisher_preview_hotlink'}))},b.text);
    photos=photos.filter((_,i)=>keep[i]);fingerprints=fingerprints.filter((_,i)=>keep[i]);
   }
+  // Keep the existing history claim key so a public and a private copy cannot both send.
+  if(privateHistory)post.parts[0].private_history=true;
   const revision=await c.hash(JSON.stringify({item,parts:post.parts,fingerprints,version:1}));
-  const status=(await c.db('myspace_editorial_publications?space=eq.'+space+'&source_id=eq.'+id+'&select=status,message_ids,error_code,next_part'))[0]||{status:'draft'};
-  if(b.action==='editorial_preview')return result({...post,revision,status:status.status,message_ids:status.message_ids||[],next_part:status.next_part||0});
+  const status=await readStatus();
+  if(b.action==='editorial_preview')return result({...post,revision,status:status.status,message_ids:status.message_ids||[],next_part:status.next_part||0,
+   ...(privateHistory?{history_revision:item.history_revision}:{})});
   if(b.action!=='editorial_publish')return result({error:'invalid_action'},400);
   if(revision!==b.revision)throw Error('editorial_changed');
   const credentials=await c.credentials();if(!credentials.token)throw Error('telegram_configuration_required');
@@ -185,5 +202,6 @@ export async function handleEditorial(b:any,c:Context){
    }
   }
   return result({ok:true,status:'published',message_ids:saved.message_ids,url:'https://t.me/stamboi/'+saved.message_ids[0]});
- }catch(e){const error=String((e as Error).message);const allowed=['editorial_unavailable','editorial_changed','editorial_photo_required','editorial_text_invalid','media_download_failed','media_size_invalid','media_format_invalid','too_many_images','telegram_configuration_required','fashion_publication_approval_required'];return result({error:allowed.includes(error)?error:'request_failed'},409)}
+ }catch(e){const error=String((e as Error).message);const allowed=['editorial_unavailable','editorial_changed','editorial_photo_required','editorial_text_invalid','media_download_failed','media_size_invalid','media_format_invalid','too_many_images','telegram_configuration_required','fashion_publication_approval_required',
+  'history_public_rights_required','history_publication_approval_required','history_attribution_required','history_source_required','history_photo_dimensions'];return result({error:allowed.includes(error)?error:'request_failed'},409)}
 }

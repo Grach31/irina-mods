@@ -672,7 +672,7 @@ body>nav.nav{display:none!important}
 <script src="network.js?v=20261128"></script>
 <script src="notifications.js?v=20261128"></script>
 <script src="gestures.js?v=20261114-1"></script>
-<script src="editorial-publish.js?v=20261128"></script>
+<script src="editorial-publish.js?v=20261207-history"></script>
 <script>
 (()=>{'use strict';
 let tg=window.Telegram?.WebApp;const BASE='https://raw.githubusercontent.com/Grach31/irina-mods/main/';
@@ -1059,7 +1059,7 @@ function msRenderEditorial(type,data){
   meta.textContent=(item.privatePreview?'Приватный черновик · ':'')+baseMeta+(formatted?' · '+(item.added_at_source==='catalog_baseline'?'В каталоге с ':'Добавлено ')+formatted:'');
   const title=document.createElement('h2');title.textContent=item.title||'Без названия';
   const historyPhotos=type==='history'&&Array.isArray(item.photos)?item.photos.filter(photo=>typeof photo?.url==='string'&&(photo.private===true||/^(?:https|blob):/.test(photo.url))):[];
-  const newsAlbum=type==='history'&&item.id==='style-time-machine-20261204-zarina-gatsiev';
+  const newsAlbum=type==='history'&&!item.privatePreview&&item.id==='style-time-machine-20261204-zarina-gatsiev';
   const heroPhoto=historyPhotos.length?msHistoryFigure(newsAlbum?{...historyPhotos[0],caption:''}:historyPhotos[0],false):null;
   const lead=document.createElement('p');lead.textContent=item.summary||item.description||item.hook||'';
   const toggle=document.createElement('button');toggle.type='button';toggle.textContent='Подробнее ↓';toggle.setAttribute('aria-expanded','false');
@@ -1089,7 +1089,19 @@ function msRenderEditorial(type,data){
   }
   toggle.onclick=()=>{const expanded=!detail.classList.toggle('hidden');toggle.setAttribute('aria-expanded',String(expanded));toggle.textContent=expanded?'Свернуть ↑':'Подробнее ↓'};
   if(heroPhoto)card.append(heroPhoto);
-  card.append(meta,title,lead,toggle,detail);if(type==='history'&&!item.privatePreview)editorialPublisher?.attach(card,'history',item.id);root.append(card);
+  card.append(meta,title,lead,toggle,detail);
+  if(type==='history'){
+   if(!item.privatePreview)editorialPublisher?.attach(card,'history',item.id);
+   else if(mayReadPrivate()){
+    const photoSource=url=>{
+     const original=privateHistoryPhotos.get(item.id+'@'+item.revision);
+     if(!original||url!=='https://myspace.invalid/history/'+item.privateOriginal.hash+'.jpg')throw Error('editorial_changed');
+     return original.url;
+    };
+    editorialPublisher?.attach(card,'history',item.id,photoSource,item.revision);
+   }
+  }
+  root.append(card);
  });
 }
 
