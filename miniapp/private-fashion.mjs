@@ -25,8 +25,11 @@ export function verifyFashionManifest(manifest,id){
  const item=manifest.item;
  requireValue(item?.id===id&&['title','source_title','summary','source'].every(key=>text(item[key]))&&
   https(item.url)&&https(item.event_source_url)&&['ru','world'].includes(item.region)&&
-  day(item.date)&&day(item.event_date)&&day(item.added_at)&&timestamp(item.published_at)&&
+  day(item.date)&&(day(item.event_date)||(item.event_date===null&&text(item.event_date_note)
+   &&item.event_date_note.length<=1200))&&day(item.added_at)&&timestamp(item.published_at)&&
   timestamp(item.discovered_at)&&id.startsWith('fd-'+item.added_at+'-'),'Invalid private Fashion Daily card');
+ requireValue(!Object.hasOwn(item,'announcement_date')||day(item.announcement_date),
+  'Invalid Fashion Daily announcement date');
  requireValue(Array.isArray(item.article_sections)&&item.article_sections.every(section=>
   section&&typeof section.heading==='string'&&Array.isArray(section.paragraphs)&&
   section.paragraphs.every(text)),'Invalid Fashion Daily body');
@@ -57,6 +60,8 @@ export function verifyFashionManifest(manifest,id){
  // Explicit allowlist prevents a stored item from enabling unrelated public UI operations.
  return {id,title:item.title,source_title:item.source_title,source:item.source,url:item.url,
   summary:item.summary,region:item.region,date:item.date,published_at:item.published_at,event_date:item.event_date,
+  ...(item.event_date===null?{event_date_note:item.event_date_note}:{}),
+  ...(item.announcement_date?{announcement_date:item.announcement_date}:{}),
   added_at:item.added_at,discovered_at:item.discovered_at,event_source_url:item.event_source_url,
   credit:item.credit,license:item.license,author:item.author,photographer:item.photographer,rights:item.rights,
   rights_verified:item.rights_verified??manifest.rights_verified,

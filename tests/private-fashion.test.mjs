@@ -70,6 +70,23 @@ test('rejects publication, foreign source or object path, and throws on invalid 
  assert.throws(()=>verifyFashionManifest(altered,id));
 });
 
+test('preserves unknown event day, an independent announcement and an empty gallery',()=>{
+ const variant=structuredClone(manifest);
+ Object.assign(variant.item,{event_date:null,event_date_note:'Весной 2027 года.',
+  announcement_date:'2026-12-02',photos:[]});
+ const item=verifyFashionManifest(variant,id);
+ assert.equal(item.event_date,null);
+ assert.equal(item.event_date_note,'Весной 2027 года.');
+ assert.equal(item.announcement_date,'2026-12-02');
+ assert.equal(item.date,'2026-12-04');
+ assert.deepEqual(item.photos,[]);
+ delete variant.item.event_date_note;
+ assert.throws(()=>verifyFashionManifest(variant,id));
+ variant.item.event_date='2026-12-03';
+ variant.item.announcement_date='2026-02-31';
+ assert.throws(()=>verifyFashionManifest(variant,id));
+});
+
 test('optional rights and author metadata do not control private JPEG access',async()=>{
  const item=structuredClone(manifest);
  delete item.item.photos[0].rights;
