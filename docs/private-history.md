@@ -13,12 +13,13 @@ Object layout:
 The manifest is a My Space history item extended with a private marker:
 
 `mode=private_history`, `publication_allowed=false`,
-`publication_status=unpublished`, `rights_verified=true` for the checked CC0
-1.0 archive license, the displayed history fields (`title`, `year`, `period`,
+`publication_status=unpublished`, the displayed history fields (`title`, `year`, `period`,
 `description`, `then`, `now`, `category`, `source_url`, `photos`,
 `event_date`), and the original binding (`original_sha256`,
 `original_object`, `original_width`, `original_height`, `original_bytes`,
-`license`, `credit`, `evidence_sha256`, `card_sha256`).
+`evidence_sha256`, `card_sha256`). GCC determines permitted use. Attribution,
+licence, rights information, and verification status are optional for private display.
+The reader preserves supplied metadata, requires source links, and verifies the stored JPEG.
 
 `event_date.precision` supports `year`, `day`, `decade` and `approx`.
 `decade` values use the canonical `1950s` form; `approx` values use

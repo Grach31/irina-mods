@@ -39,6 +39,28 @@ test('owner reads the private history card and the exact original photo',async()
  reader.close();await assert.rejects(fetch(handle.url));
 });
 
+test('a private copy can cite a file declaration without asserting verified rights',async()=>{
+ const record='https://commons.wikimedia.org/wiki/File:Dress.jpg';
+ const item=structuredClone(manifest);
+ item.rights_verified=false;
+ delete item.license;
+ item.photos=[{...item.photos[0],source_url:record,url:'https://upload.wikimedia.org/wikipedia/commons/a/ab/Dress.jpg'}];
+ delete item.photos[0].license;
+ item.private_use_basis={template:'Copyrighted free use',record,revision:123};
+ const reader=createPrivateHistoryReader(fake({alterManifest:item}).client,deadline);
+ try{
+  const [row]=await reader.load();
+  assert.equal(row.rights_verified,false);
+  assert.deepEqual(row.private_use_basis,item.private_use_basis);
+  assert.equal((await reader.photo(row)).blob.size,photo.length);
+ }finally{reader.close()}
+ for(const field of ['rights_verified','private_use_basis','credit','photographer'])delete item[field];
+ delete item.photos[0].credit;
+ assert.equal(validateHistoryManifest(item,item.id).hash,item.original_sha256);
+ delete item.photos[0].source_url;
+ assert.throws(()=>validateHistoryManifest(item,item.id));
+});
+
 test('a stranger without bucket policy sees no private history card',async()=>{
  const s=fake({deny:true}),reader=createPrivateHistoryReader(s.client,deadline);
  await assert.rejects(reader.load(),/Private history unavailable/);
@@ -63,12 +85,12 @@ test('the committed manifest matches the owner reader contract',()=>{
 test('publication, mode and path substitutions are refused',()=>{
  for(const bad of [
   {publication_allowed:true},
-  {rights_verified:false},
+  {source_url:null},
   {mode:'private_preview'},
   {original_object:'drafts/../../photo.jpg'},
   {original_object:'history/'+manifest.id+'/'+'a'.repeat(64)+'.jpg'},
   {year:0},{photos:[]},{source_url:'http://example.com'},
-  {photos:[{...manifest.photos[0],license:'http://example.com'}]},
+  {photos:[{...manifest.photos[0],source_url:'http://example.com'}]},
  ])assert.throws(()=>validateHistoryManifest({...manifest,...bad},manifest.id),/private history/);
 });
 

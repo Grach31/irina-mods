@@ -70,6 +70,21 @@ test('rejects publication, foreign source or object path, and throws on invalid 
  assert.throws(()=>verifyFashionManifest(altered,id));
 });
 
+test('optional rights and author metadata do not control private JPEG access',async()=>{
+ const item=structuredClone(manifest);
+ delete item.item.photos[0].rights;
+ delete item.item.photos[0].credit;
+ const {reader}=fixture(new Map([[root+'/manifest.json',Buffer.from(JSON.stringify(item))],[object,raw]]));
+ try{
+  const [card]=await reader.load();
+  assert.equal(card.photos[0].credit,undefined);
+  assert.match(await reader.photo(card,card.photos[0]),/^blob:/);
+  Object.assign(item.item.photos[0],{author:'Фотограф',license:'Условия архива'});
+  const [frame]=verifyFashionManifest(item,id).photos;
+  assert.equal(frame.author,'Фотограф');assert.equal(frame.license,'Условия архива');
+ }finally{reader.close()}
+});
+
 test('does not render a partial upload or tampered photo',async()=>{
  const fixture1=fixture();
  fixture1.objects.set(object,Buffer.from([255,216,255,3,2,1]));

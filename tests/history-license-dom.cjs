@@ -32,7 +32,8 @@ const assert = require('node:assert/strict');
   window.__privateHistory = {
     createPrivateHistoryReader() {
       return {
-        async load() { return [history]; },
+        async load() { return [history,{...history,id:'without-rights',rights_verified:false,
+          photos:[{url:'blob:private-photo',caption:'Кадр',source_url:'https://museum.example/other'}]}]; },
         async photo() { return {url: 'blob:private-photo', release() {}}; },
         close() {}
       };
@@ -85,6 +86,10 @@ const assert = require('node:assert/strict');
   assert(links.includes('Лицензия: CC0 1.0'), 'archive license is shown');
   assert.equal(card.querySelector('.ep-open'), null, 'no Telegram action on a private card');
   assert.equal(card.textContent.includes('Приватный черновик'), true, 'private marker is shown');
+  const other=get('historyItems').querySelector('[data-material-id="without-rights"]');
+  assert.equal(other.querySelector('figure a').textContent,'Источник фотографии');
+  assert.ok(other.textContent.includes('Права не подтверждены'));
+  assert.ok(!other.textContent.includes('Лицензия:')&&!other.textContent.includes('undefined'));
 
   console.log('PASS: private history card shows source, credit and license without Telegram actions');
   window.happyDOM.abort();
