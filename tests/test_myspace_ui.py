@@ -11,7 +11,7 @@ class MySpaceReleaseTests(unittest.TestCase):
         cls.html = (APP / "index.html").read_text(encoding="utf-8")
 
     def test_editorial_covers_are_bundled_webp(self):
-        for name in ("moda", "finds", "oura", "fashion", "trends", "reels", "history"):
+        for name in ("moda", "finds", "oura", "fashion", "history"):
             with self.subTest(name=name):
                 path = APP / "assets" / "editorial" / f"{name}.webp"
                 image = path.read_bytes()
@@ -19,10 +19,10 @@ class MySpaceReleaseTests(unittest.TestCase):
                 self.assertGreater(len(image), 5000)
                 self.assertIn(f"assets/editorial/{name}.webp", self.html)
 
-    def test_all_seven_sections_present(self):
-        for id_ in ("openModa", "openFinds", "openOura", "openFashion", "openReels", "openTrends", "openHistory"):
+    def test_all_five_sections_present(self):
+        for id_ in ("openModa", "openFinds", "openOura", "openFashion", "openHistory"):
             self.assertIn(f'id="{id_}"', self.html)
-        for id_ in ("settingsSpace", "reelsSpace", "trendsSpace", "historySpace"):
+        for id_ in ("settingsSpace", "historySpace"):
             self.assertIn(f'id="{id_}"', self.html)
 
     def test_editorial_sections_refresh_when_opened(self):
@@ -61,15 +61,34 @@ class MySpaceReleaseTests(unittest.TestCase):
         self.assertIn('id="pullIndicator"', self.html)
         self.assertNotIn("TELEGRAM + SAFARI", self.html)
 
-    def test_moda_keeps_older_drafts_visible(self):
-        """Unpublished drafts must not disappear at midnight."""
+    def test_moda_preserves_older_publication_history(self):
+        """Keep decided legacy materials independently of their age."""
         builder = (ROOT / "scripts" / "build_miniapp_catalog.py").read_text(encoding="utf-8")
         self.assertNotIn("did.startswith(today", builder)
         self.assertNotIn("meta.get('status') != 'published' and", builder)
         for name in ("2026-11-13-allweneed-evening-edit",
                      "2026-11-13-mix-contrast-details",
-                     "2026-11-13-myspace-panel-test"):
+                     "2026-11-14-mix-knit-and-satin"):
             self.assertTrue((ROOT / "drafts" / (name + ".json")).is_file(), name)
+
+    def test_retired_public_drafts_removed_from_source(self):
+        # Only non-final public drafts selected by the release inventory.
+        for name in (
+            "2026-11-13-myspace-panel-test",
+            "2026-11-15-mix-knit-midi-and-bag",
+            "2026-11-15-sela-knit-and-scarf",
+            "2026-11-16-love-republic-grey-knit",
+            "2026-11-16-mix-cream-wool",
+            "2026-11-19-idol-grey-knit",
+            "2026-11-19-mix-chocolate-textures",
+            "2026-11-20-mix-friday-denim-and-knit",
+            "2026-11-21-mix-caramel-knit-and-denim",
+            "2026-11-23-extra-velvet-brown-02",
+            "2026-11-23-mix-angora-satin-city",
+            "2026-11-24-mix-milky-knit-tailoring",
+            "2026-11-25-mix-burgundy-midi-dublin",
+        ):
+            self.assertFalse((ROOT / "drafts" / (name + ".json")).exists(), name)
 
     def test_fashion_daily_has_no_publisher_allowlist(self):
         """Publisher domains must not silently hide editorial news."""
@@ -96,24 +115,34 @@ class MySpaceReleaseTests(unittest.TestCase):
         self.assertIn('src="gestures.js?', self.html)
         self.assertTrue((APP / 'gestures.js').is_file())
 
-    def test_moderation_buttons_for_queued_drafts(self):
-        self.assertIn("const reviewable=['queued','sent','awaiting_edit','edit_requested','failed'].includes(d.meta.status)", self.html)
-        self.assertIn("reviewable&&!readonly&&pwaSession&&!isTestDraft", self.html)
-        self.assertIn("['Опубликовать','ok','']", self.html)
-        self.assertIn("['Отклонить','no','secondary']", self.html)
-        self.assertIn("Технический тест · не публиковать", self.html)
-        self.assertIn("Ожидает одобрения", self.html)
+    def test_private_drafts_and_read_only_public_history(self):
+        self.assertIn("return ['published','rejected'].includes(d.meta.status);", self.html)
+        self.assertIn("d.privatePreview===true&&", self.html)
+        self.assertIn("['Редактировать','edit','secondary']", self.html)
+        self.assertIn("['Отклонить','reject','secondary']", self.html)
+        self.assertIn("['Опубликовать в Telegram','publish','']", self.html)
+        self.assertNotIn("async function act(action,d)", self.html)
+        self.assertIn('id="navPublished"', self.html)
 
-    def test_trend_radar_native_layout(self):
-        self.assertIn('id="trendsSpace"', self.html)
-        self.assertIn("function renderTrendRadar(data)", self.html)
-        self.assertIn("if(type==='trends'){renderTrendRadar(data);return}", self.html)
-        self.assertIn("trendCategories=['Все','Цвета','Фактуры'", self.html)
-        self.assertIn("trend-feature", self.html)
-        self.assertIn("trend-grid", self.html)
-        self.assertIn("image_url||item.photo?.url", self.html)
-        self.assertIn("trendPhotoCredit(item)", self.html)
-        self.assertIn("img.onerror=()=>card.classList.add('hidden')", self.html)
+    def test_editorial_category_filters_removed(self):
+        for token in ('id="filters"', 'id="modaCategories"', 'id="findsFilters"',
+                      'id="fashionFilters"', 'data-notice-filter=', 'data-finds-category=',
+                      'data-moda-category=', 'data-filter='):
+            self.assertNotIn(token, self.html)
+        for token in ('id="findsSearch"', 'id="findsSaved"', 'id="noticesReadAll"',
+                      'id="sleepRange"', 'id="activityMeasure"'):
+            self.assertIn(token, self.html)
+
+    def test_retired_sections_are_not_rendered_or_loaded(self):
+        for token in ('id="openReels"', 'id="openTrends"', 'id="reelsSpace"',
+                      'id="trendsSpace"', 'renderTrendRadar', 'reels-studio.json',
+                      'trend-radar.json', 'data-hub-finds'):
+            self.assertNotIn(token, self.html)
+        self.assertIn("msRetiredSpaces.has(requestedSpace)?'hub'", self.html)
+        self.assertIn("if(msRetiredSpaces.has(space))", self.html)
+        css = (APP / "myspace-editorial.css").read_text(encoding="utf-8")
+        self.assertIn("repeat(5, minmax(min-content, 1fr))", css)
+
     def test_historical_photo_renderer_present(self):
         self.assertIn("msHistoryFigure(", self.html)
 

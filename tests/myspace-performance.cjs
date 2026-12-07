@@ -211,12 +211,22 @@ async function testSite(browser, engine, root, label, latency, thorough) {
   const reopenMs=Date.now()-start;
   await delay(latency+200);
   const reopen={ms:reopenMs,...format(rows.slice(mark)),...await memory()};
+  const sections={};
   let coverage, outageMs;
+  if(thorough){
+   for(const [open,selector,back] of [
+    ['openFashion','.fashion-story','fashionBack'],['openHistory','#historyItems [data-material-id]','historyBack'],
+    ['openFinds','#findsContent .finds-card','findsBack'],['openOura','#ouraSleep','ouraBack'],
+   ]){
+    const markSection=rows.length,startSection=Date.now();
+    await click(open);await visible(selector);
+    if(open==='openOura')await page.waitForFunction(()=>document.querySelector('#ouraSleep')?.textContent.trim()==='80');
+    sections[open]={ms:Date.now()-startSection,...format(rows.slice(markSection))};
+    await click(back);
+   }
+  }
   if(label==='after'&&thorough){
    for(const [open,selector,back] of [
-    ['openFashion','.fashion-story','fashionBack'],['openTrends','#trendsItems [data-material-id]','trendsBack'],
-    ['openReels','#reelsItems [data-material-id]','reelsBack'],['openHistory','#historyItems [data-material-id]','historyBack'],
-    ['openFinds','#findsContent .finds-card','findsBack'],['openOura','#ouraSleep','ouraBack'],
     ['openNotifications','.ms-notice-row','noticesBack'],['openSettings','#settingsAccount','settingsBack'],
    ]){
     await click(open);await visible(selector);await click(back);
@@ -233,7 +243,7 @@ async function testSite(browser, engine, root, label, latency, thorough) {
    mark=rows.length;await page.reload();await visible('#pwaGate');
    assert(!rows.slice(mark).some(x=>x.key.includes('supabase-2.105.0')||x.key==='catalog.json'||x.api));
    assert.deepEqual(errors,[]);
-   coverage='all nine screens, touch reload, navigation, logout during outage, SW and empty Cache Storage';
+   coverage='all seven screens, touch reload, navigation, logout during outage, SW and empty Cache Storage';
    await page.evaluate(()=>{localStorage.removeItem('perf.seeded');localStorage.removeItem('myspace.auth.logging-out')});
    fault['myspace-pwa:session_exchange']='hang';
    start=Date.now();await page.reload({waitUntil:'domcontentloaded'});await visible('#pwaGate');outageMs=Date.now()-start;
@@ -246,7 +256,7 @@ async function testSite(browser, engine, root, label, latency, thorough) {
    assert.equal(registration,url);
    assert.deepEqual(await page.evaluate(()=>caches.keys()),[]);
   }
-  return {engine,label,latency,cold,moda,refresh,reopen,maxStorage,coverage,outageMs};
+  return {engine,label,latency,cold,moda,refresh,reopen,sections,maxStorage,coverage,outageMs};
  } catch(error){
   console.error(engine,label,latency,await page.evaluate(()=>({
    boot:document.querySelector('#pwaBoot')?.className,gate:document.querySelector('#pwaGate')?.className,
@@ -269,7 +279,7 @@ async function testSite(browser, engine, root, label, latency, thorough) {
   try{
    for(const latency of [90,450]){
     for(let run=0;run<passes;run++){
-     if(base)console.log(JSON.stringify(await testSite(browser,engine,base,'before',latency,false)));
+     if(base)console.log(JSON.stringify(await testSite(browser,engine,base,'before',latency,latency===90&&run===0)));
      console.log(JSON.stringify(await testSite(browser,engine,current,'after',latency,latency===90&&run===0)));
     }
    }

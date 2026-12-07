@@ -36,10 +36,10 @@ const server = http.createServer((req, res) => {
   }
 });
 
-const content = id => ({
-  id, title: 'Проверка макета', text: 'Технический пример для браузерного теста.',
+const content = (id,status='queued') => ({
+  id, title: status==='queued'?'Публичный черновик — не показывать':'Проверка макета', text: 'Технический пример для браузерного теста.',
   type:'picks', ready:true, revision:'a'.repeat(64), image:'media/fixture.webp',
-  meta:{status:'queued',created_at:'2026-11-25',image:'media/fixture.webp'},
+  meta:{status,created_at:'2026-11-25',image:'media/fixture.webp'},
 });
 const notice = {
   id:'11111111-1111-4111-8111-111111111111', created_at:'2026-11-25T06:00:00Z',
@@ -68,7 +68,8 @@ async function screenshot(page, engine, width, name) {
 async function verify(engine, browser, width) {
   const page = await browser.newPage({viewport:{width,height:{375:812,390:844,393:852,430:932}[width]},isMobile:true,hasTouch:true,deviceScaleFactor:1});
   page.setDefaultTimeout(8500);
-  const errors = [], publish = [];
+  const errors = [], publish = [], retiredRequests = [];
+  page.on('request',req=>{if(/(?:reels-studio|trend-radar)\.json|assets\/editorial\/(?:reels|trends)\.webp/.test(req.url()))retiredRequests.push(req.url())});
   let authenticated = true, findsReads = 0;
   page.on('pageerror', error => errors.push(error.message));
   await page.route('**/vendor/supabase-2.105.0.js', route=>route.fulfill({
@@ -104,7 +105,7 @@ async function verify(engine, browser, width) {
     if (isImage(url.pathname)) return route.fulfill({body:fallbackArt,contentType:'image/webp'});
     return route.abort();
   });
-  await page.route('**/catalog.json*', route => route.fulfill({json:{items:[content('fixture')]}}));
+  await page.route('**/catalog.json*', route => route.fulfill({json:{items:[content('fixture'),content('fixture-history','published')]}}));
   await page.route('**/china-finds.json*', route => {
     findsReads++;
     return route.fulfill({json:{schema_version:1,items:products}});
@@ -114,25 +115,51 @@ async function verify(engine, browser, width) {
   await page.locator('#pwaBoot').waitFor({state:'hidden'});
   assert.equal(await page.locator('#pwaGate').isVisible(), false);
   assert.deepEqual(await page.locator('.hub-card').evaluateAll(cards=>cards.map(x=>x.id)),
-    ['openModa','openFinds','openOura','openFashion','openTrends','openReels','openHistory']);
+    ['openModa','openFinds','openOura','openFashion','openHistory']);
   await page.locator('.hub-card img').evaluateAll(imgs => imgs.forEach(img => {img.loading='eager'}));
   await page.waitForFunction(()=>Array.from(document.querySelectorAll('.hub-card img')).every(img=>img.naturalWidth>0));
   const heading=await page.locator('.hub-logo').boundingBox(), bell=await page.locator('#openNotifications').boundingBox();
   assert(heading.x+heading.width<bell.x,'Notification control overlaps the wordmark');
   await screenshot(page,engine,width,'01-home');
-  await page.locator('#openHistory').scrollIntoViewIfNeeded();
-  await page.locator('#hub').evaluate(el=>{el.scrollTop=el.scrollHeight});
-  const last = await page.locator('#openHistory').boundingBox();
+  const readLayout=()=>page.locator('#hub').evaluate(el=>{
+    const cards=[...el.querySelectorAll('.hub-card')].map(x=>x.getBoundingClientRect());
+    return {scrollTop:el.scrollTop,overflow:el.scrollHeight-el.clientHeight,
+      horizontal:el.scrollWidth-el.clientWidth,heights:cards.map(x=>x.height),
+      first:cards[0].top,last:cards.at(-1).bottom,height:el.clientHeight};
+  });
+  const checkLayout=layout=>{
+  assert.equal(layout.scrollTop,0);
+  assert(layout.overflow<=1,'Dashboard requires vertical scrolling: '+JSON.stringify(layout));
+  assert(layout.horizontal<=1,'Dashboard requires horizontal scrolling');
+  assert(layout.last<=layout.height+1&&layout.first>=0,'A dashboard card is outside the viewport');
+  assert(Math.max(...layout.heights)-Math.min(...layout.heights)<=1,'Dashboard card heights differ');
+  };
+  checkLayout(await readLayout());
+  if(width===375){
+    const original=page.viewportSize();
+    for(const viewport of [{width:375,height:667},{width:320,height:568}]){
+      await page.setViewportSize(viewport);
+      checkLayout(await readLayout());
+    }
+    await page.setViewportSize(original);
+  }
   assert.equal(await page.locator('#editorialNav').count(),0);
-  assert(last.y+last.height<=page.viewportSize().height,'Final dashboard section remains below the viewport');
-  await screenshot(page,engine,width,'02-home-scroll');
+  assert.equal(await page.locator('#openReels,#openTrends,#reelsSpace,#trendsSpace').count(),0);
+  for(const retired of ['reels','trends']){
+    await page.goto(app+'?space='+retired);
+    await page.locator('#pwaBoot').waitFor({state:'hidden'});
+    await page.locator('#hub').waitFor();
+  }
+  await page.evaluate(()=>sessionStorage.setItem('myspace.last-space.v1','trends'));
+  await page.goto(app);
+  await page.locator('#pwaBoot').waitFor({state:'hidden'});
+  await page.locator('#hub').waitFor();
   await page.locator('#openFinds').click();
   await page.getByText(products[0].title,{exact:true}).waitFor();
   await screenshot(page,engine,width,'03-finds');
-  await page.locator('[data-finds-category="Обувь"]').click();
-  assert.equal(await page.locator('.finds-card').count(),1);
-  await page.locator('[data-finds-category="Сумки"]').click();
-  await page.getByRole('button',{name:'Смотреть →'}).click();
+  assert.equal(await page.locator('.finds-card').count(),products.length);
+  assert.equal(await page.locator('[data-finds-category]').count(),0);
+  await page.locator('.finds-card').filter({hasText:products[0].title}).getByRole('button',{name:'Смотреть →'}).click();
   const direct=page.getByRole('link',{name:'Открыть на Wildberries'});
   assert.equal(await direct.getAttribute('href'),products[0].url);
   await page.locator('.finds-product .finds-photos').evaluate(el=>{el.scrollLeft=el.clientWidth});
@@ -153,7 +180,7 @@ async function verify(engine, browser, width) {
   assert(publish.includes('editorial_preview')&&!publish.includes('editorial_publish'));
   await touch(page,'#findsSpace','touchstart',{clientX:5,clientY:190});
   await touch(page,'#findsSpace','touchend',{clientX:170,clientY:190});
-  await page.locator('.finds-card').waitFor();
+  await page.waitForFunction(count=>document.querySelectorAll('.finds-card').length===count,products.length);
   await page.locator('#findsSaved').click();
   assert.equal(await page.locator('.finds-card').count(),1);
   await page.reload();
@@ -173,23 +200,30 @@ async function verify(engine, browser, width) {
   await page.locator('#findsBack').click();
   for (const [entry, section, back, image] of [
     ['Moda','modaShell','modaBack','05-moda'],['Oura','ouraSpace','ouraBack','07-oura'],
-    ['Fashion','fashionSpace','fashionBack','08-fashion'],['Trends','trendsSpace','trendsBack','10-trend'],
-    ['Reels','reelsSpace','reelsBack','11-reels'],['History','historySpace','historyBack','12-history'],
+    ['Fashion','fashionSpace','fashionBack','08-fashion'],['History','historySpace','historyBack','12-history'],
     ['Notifications','notificationsSpace','noticesBack','13-notifications'],
     ['Settings','settingsSpace','settingsBack','14-settings'],
   ]) {
     await page.locator('#open'+entry).click();
     await page.locator('#'+section).waitFor();
-    if(entry==='Notifications')await page.getByText(notice.title).waitFor();
-    if(entry==='Moda')await page.locator('.draft').first().waitFor();
-    if(entry==='Fashion')await page.locator('.fashion-story').first().waitFor();
+    if(entry==='Notifications'){await page.getByText(notice.title).waitFor();assert.equal(await page.locator('[data-notice-filter]').count(),0)}
+    if(entry==='Moda'){
+      await page.waitForFunction(()=>document.querySelector('#pending').textContent==='0'&&document.querySelector('#published').textContent==='1');
+      assert.equal(await page.locator('#list .draft').count(),0);
+      assert.equal(await page.locator('#filters,#modaCategories').count(),0);
+      await page.locator('.stat').filter({has:page.locator('#published')}).click();
+      await page.locator('#list .draft').first().waitFor();
+      assert.equal(await page.locator('#list .draft').count(),1);
+      assert.equal(await page.locator('#list .draft h3').textContent(),'Проверка макета');
+    }
+    if(entry==='Fashion'){await page.locator('.fashion-story').first().waitFor();assert.equal(await page.locator('#fashionFilters').count(),0)}
     const overflow=await page.locator('#'+section).evaluate(el=>el.scrollWidth>el.clientWidth+1);
     assert.equal(overflow,false,section+' exceeds its visible width');
     await screenshot(page,engine,width,image);
     if(entry==='Moda'){
       await page.locator('.draft').first().click();
       await page.locator('#detail.visible').waitFor();
-      await screenshot(page,engine,width,'06-moda-detail');await page.locator('#back').click();
+      await screenshot(page,engine,width,'06-moda-detail');await page.locator('#back').click();await page.locator('.stat').filter({has:page.locator('#pending')}).click();
     }
     if(entry==='Fashion'){
       await page.locator('.fashion-story').first().click();
@@ -213,6 +247,7 @@ async function verify(engine, browser, width) {
   await page.goto(app);
   await page.locator('#pwaGate').waitFor();
   await screenshot(page,engine,width,'17-login-dark');
+  assert.deepEqual(retiredRequests,[],'Retired sections must not issue network requests');
   assert.deepEqual(errors,[]);
   await page.close();
   console.log(engine,width,'OK');

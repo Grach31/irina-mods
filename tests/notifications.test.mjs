@@ -21,3 +21,31 @@ test('one push bundles all eligible notifications for each device',()=>{
  const one=notificationPayload(groups[1],1);assert.equal(one.notification_id,'3');assert.equal(one.tag,'3');
  assert.equal(one.url,'?space=notifications&notice=3');
 });
+
+// Legacy events stay in the archive and can be acknowledged; no retired
+// screen can be selected, including within a digest that also has live targets.
+test('notification navigation ignores retired Reels and Trend targets',async()=>{
+ const {readFileSync}=await import('node:fs');
+ const {runInNewContext}=await import('node:vm');
+ const window={};
+ runInNewContext(readFileSync(new URL('../miniapp/notifications.js',import.meta.url),'utf8'),{window});
+ const notices=Object.create(window.MySpaceNotifications.prototype);
+ const visited=[];
+ Object.assign(notices,{
+  opening:false,pending:[],unread:2,readRevision:0,
+  $:()=>({scrollTop:0}),badge:()=>{},flush:()=>{},
+  navigate:async target=>visited.push(target.space),showSpace:space=>visited.push(space)
+ });
+ const reels={space:'reels',id:'legacy-r'},trends={space:'trends',id:'legacy-t'},
+       error={space:'notifications',id:'reels'},moda={space:'moda',id:'active'};
+ const archived={id:'old',targets:[reels,trends,error]};
+ assert.equal(notices.activeTargets(archived).length,0);
+ await notices.open(archived);
+ assert.deepEqual(visited,['hub']);
+ const mixed={id:'mixed',targets:[reels,moda,trends]};
+ assert.deepEqual(Array.from(notices.activeTargets(mixed),t=>t.space),['moda']);
+ await notices.open(mixed);
+ assert.deepEqual(visited,['hub','moda']);
+ assert.equal(notices.pending.length,2);
+ assert.equal(notices.unread,0);
+});

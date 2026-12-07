@@ -12,7 +12,7 @@ const fs=require('node:fs'),assert=require('node:assert/strict'),path=require('n
  window.fetch=async(url,options={})=>{
   url=String(url);let value;
   if(url.includes('/myspace-notifications')){if(offline)throw Error('offline');const b=JSON.parse(options.body);value={ok:true};if(b.action==='count')value={unread};if(b.action==='list')value={items:[{...row}],more:false,prefs,server_time:now};if(b.action==='preferences')value={prefs,public_key:'A'.repeat(87)};if(['read','read_all'].includes(b.action)){row.read_at=now;unread=0}}
-  else if(url.includes('/myspace-pwa')){const b=JSON.parse(options.body);value=b.action==='oura_read'?{sleep:{score:80,detail:{}},readiness:{score:80},activity:{score:70},history:[]}:{token:'a'.repeat(64),can_moderate:true}}else if(url.includes('/myspace-publish'))value={items:[]};
+  else if(url.includes('/myspace-pwa')){const b=JSON.parse(options.body);value=b.action==='oura_read'?{sleep:{score:80,detail:{}},readiness:{score:80},activity:{score:70},history:[]}:{token:'a'.repeat(64),can_moderate:true}}else if(url.includes('/myspace-publish'))value={items:[{draft_id:'2026-11-14-mix-knit-and-satin',status:'published'}]};
   else {const filename=url.split('?')[0].split('/').at(-1);value=JSON.parse(fs.readFileSync(path.join(root,'miniapp',filename),'utf8'))}
   return {ok:true,status:200,json:async()=>value};
  };
@@ -23,7 +23,7 @@ const fs=require('node:fs'),assert=require('node:assert/strict'),path=require('n
  const settle=async check=>{for(let i=0;i<100;i++){if(check())return;await new Promise(r=>setTimeout(r,10))}throw Error('DOM condition timed out')};
  await settle(()=>!doc.getElementById('noticeBadge').hidden);
  const click=id=>doc.getElementById(id).click();click('openNotifications');await settle(()=>doc.querySelector('.ms-notice-row'));
- assert.equal(doc.getElementById('notificationsSpace').classList.contains('hidden'),false);assert.equal(doc.documentElement.dataset.msTheme,'dark');
+ assert.equal(doc.getElementById('notificationsSpace').classList.contains('hidden'),false);assert.equal(doc.documentElement.dataset.msTheme,'dark');assert.equal(doc.querySelectorAll('[data-notice-filter]').length,0);
  doc.querySelector('.ms-notice-row').click();await settle(()=>doc.getElementById('detail').classList.contains('visible'));assert.equal(unread,0);click('back');assert.equal(doc.getElementById('notificationsSpace').classList.contains('hidden'),false);
  await settle(()=>doc.querySelector('.ms-notice-row.read'));assert.equal(doc.getElementById('noticeBadge').hidden,true);
  // A ring notice uses the real app router, fetches saved metrics, and returns to the center.
