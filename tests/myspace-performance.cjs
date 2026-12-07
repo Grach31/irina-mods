@@ -211,11 +211,22 @@ async function testSite(browser, engine, root, label, latency, thorough) {
   const reopenMs=Date.now()-start;
   await delay(latency+200);
   const reopen={ms:reopenMs,...format(rows.slice(mark)),...await memory()};
+  const sections={};
   let coverage, outageMs;
-  if(label==='after'&&thorough){
+  if(thorough){
    for(const [open,selector,back] of [
     ['openFashion','.fashion-story','fashionBack'],['openHistory','#historyItems [data-material-id]','historyBack'],
     ['openFinds','#findsContent .finds-card','findsBack'],['openOura','#ouraSleep','ouraBack'],
+   ]){
+    const markSection=rows.length,startSection=Date.now();
+    await click(open);await visible(selector);
+    if(open==='openOura')await page.waitForFunction(()=>document.querySelector('#ouraSleep')?.textContent.trim()==='80');
+    sections[open]={ms:Date.now()-startSection,...format(rows.slice(markSection))};
+    await click(back);
+   }
+  }
+  if(label==='after'&&thorough){
+   for(const [open,selector,back] of [
     ['openNotifications','.ms-notice-row','noticesBack'],['openSettings','#settingsAccount','settingsBack'],
    ]){
     await click(open);await visible(selector);await click(back);
@@ -245,7 +256,7 @@ async function testSite(browser, engine, root, label, latency, thorough) {
    assert.equal(registration,url);
    assert.deepEqual(await page.evaluate(()=>caches.keys()),[]);
   }
-  return {engine,label,latency,cold,moda,refresh,reopen,maxStorage,coverage,outageMs};
+  return {engine,label,latency,cold,moda,refresh,reopen,sections,maxStorage,coverage,outageMs};
  } catch(error){
   console.error(engine,label,latency,await page.evaluate(()=>({
    boot:document.querySelector('#pwaBoot')?.className,gate:document.querySelector('#pwaGate')?.className,
@@ -268,7 +279,7 @@ async function testSite(browser, engine, root, label, latency, thorough) {
   try{
    for(const latency of [90,450]){
     for(let run=0;run<passes;run++){
-     if(base)console.log(JSON.stringify(await testSite(browser,engine,base,'before',latency,false)));
+     if(base)console.log(JSON.stringify(await testSite(browser,engine,base,'before',latency,latency===90&&run===0)));
      console.log(JSON.stringify(await testSite(browser,engine,current,'after',latency,latency===90&&run===0)));
     }
    }

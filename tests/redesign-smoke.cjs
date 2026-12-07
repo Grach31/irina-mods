@@ -68,7 +68,8 @@ async function screenshot(page, engine, width, name) {
 async function verify(engine, browser, width) {
   const page = await browser.newPage({viewport:{width,height:{375:812,390:844,393:852,430:932}[width]},isMobile:true,hasTouch:true,deviceScaleFactor:1});
   page.setDefaultTimeout(8500);
-  const errors = [], publish = [];
+  const errors = [], publish = [], retiredRequests = [];
+  page.on('request',req=>{if(/(?:reels-studio|trend-radar)\.json|assets\/editorial\/(?:reels|trends)\.webp/.test(req.url()))retiredRequests.push(req.url())});
   let authenticated = true, findsReads = 0;
   page.on('pageerror', error => errors.push(error.message));
   await page.route('**/vendor/supabase-2.105.0.js', route=>route.fulfill({
@@ -120,17 +121,28 @@ async function verify(engine, browser, width) {
   const heading=await page.locator('.hub-logo').boundingBox(), bell=await page.locator('#openNotifications').boundingBox();
   assert(heading.x+heading.width<bell.x,'Notification control overlaps the wordmark');
   await screenshot(page,engine,width,'01-home');
-  const layout=await page.locator('#hub').evaluate(el=>{
+  const readLayout=()=>page.locator('#hub').evaluate(el=>{
     const cards=[...el.querySelectorAll('.hub-card')].map(x=>x.getBoundingClientRect());
     return {scrollTop:el.scrollTop,overflow:el.scrollHeight-el.clientHeight,
       horizontal:el.scrollWidth-el.clientWidth,heights:cards.map(x=>x.height),
       first:cards[0].top,last:cards.at(-1).bottom,height:el.clientHeight};
   });
+  const checkLayout=layout=>{
   assert.equal(layout.scrollTop,0);
   assert(layout.overflow<=1,'Dashboard requires vertical scrolling: '+JSON.stringify(layout));
   assert(layout.horizontal<=1,'Dashboard requires horizontal scrolling');
   assert(layout.last<=layout.height+1&&layout.first>=0,'A dashboard card is outside the viewport');
   assert(Math.max(...layout.heights)-Math.min(...layout.heights)<=1,'Dashboard card heights differ');
+  };
+  checkLayout(await readLayout());
+  if(width===375){
+    const original=page.viewportSize();
+    for(const viewport of [{width:375,height:667},{width:320,height:568}]){
+      await page.setViewportSize(viewport);
+      checkLayout(await readLayout());
+    }
+    await page.setViewportSize(original);
+  }
   assert.equal(await page.locator('#editorialNav').count(),0);
   assert.equal(await page.locator('#openReels,#openTrends,#reelsSpace,#trendsSpace').count(),0);
   for(const retired of ['reels','trends']){
@@ -228,6 +240,7 @@ async function verify(engine, browser, width) {
   await page.goto(app);
   await page.locator('#pwaGate').waitFor();
   await screenshot(page,engine,width,'17-login-dark');
+  assert.deepEqual(retiredRequests,[],'Retired sections must not issue network requests');
   assert.deepEqual(errors,[]);
   await page.close();
   console.log(engine,width,'OK');
