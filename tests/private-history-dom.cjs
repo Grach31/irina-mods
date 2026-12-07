@@ -68,7 +68,7 @@ const assert = require('node:assert/strict');
   };
   window.supabase = {createClient: window.__createClient};
   window.localStorage.setItem('myspace.auth.v1', 'fixture');
-  inline = inline.replace("import('./private-history.mjs?v=20261204-history')",
+  inline = inline.replace("import('./private-history.mjs?v=20261207-delivered')",
     'Promise.resolve(window.__privateHistory)');
   window.eval(fs.readFileSync(path.join(root, 'miniapp/network.js'), 'utf8'));
   for (const name of ['notifications.js', 'gestures.js', 'editorial-publish.js']) {

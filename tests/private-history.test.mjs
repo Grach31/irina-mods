@@ -57,8 +57,20 @@ test('a private copy can cite a file declaration without asserting verified righ
  for(const field of ['rights_verified','private_use_basis','credit','photographer'])delete item[field];
  delete item.photos[0].credit;
  assert.equal(validateHistoryManifest(item,item.id).hash,item.original_sha256);
- delete item.photos[0].source_url;
- assert.throws(()=>validateHistoryManifest(item,item.id));
+});
+
+test('the original can be shown when source metadata is missing or unsafe to render',async()=>{
+ const item={...manifest,source_url:'javascript:alert(1)',archive:null,archive_id:null};
+ for(const photos of [[],[{source_url:'http://archive.example/item'}]]){
+  const reader=createPrivateHistoryReader(fake({alterManifest:{...item,photos}}).client,deadline);
+  try{
+   const [row]=await reader.load();
+   assert.equal(row.source_url,undefined);
+   assert.equal(row.photos.length,1);
+   assert.equal(row.photos[0].source_url,undefined);
+   assert.equal((await reader.photo(row)).blob.size,photo.length);
+  }finally{reader.close()}
+ }
 });
 
 test('a stranger without bucket policy sees no private history card',async()=>{
@@ -85,12 +97,10 @@ test('the committed manifest matches the owner reader contract',()=>{
 test('publication, mode and path substitutions are refused',()=>{
  for(const bad of [
   {publication_allowed:true},
-  {source_url:null},
   {mode:'private_preview'},
   {original_object:'drafts/../../photo.jpg'},
   {original_object:'history/'+manifest.id+'/'+'a'.repeat(64)+'.jpg'},
-  {year:0},{photos:[]},{source_url:'http://example.com'},
-  {photos:[{...manifest.photos[0],source_url:'http://example.com'}]},
+  {year:0},{photos:null},
  ])assert.throws(()=>validateHistoryManifest({...manifest,...bad},manifest.id),/private history/);
 });
 

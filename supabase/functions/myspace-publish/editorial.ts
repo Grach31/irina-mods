@@ -26,6 +26,13 @@ function findsLink(value:unknown,article:unknown){
 }
 function chunks(s:string,max=3800){const out:string[]=[];let part='';for(const c of s){if(part.length+c.length>max){out.push(part);part=''}part+=c}if(part)out.push(part);return out}
 function format(s:string,first=false){if(!first)return escape(s);const n=s.indexOf('\n');return '<b>'+escape(n<0?s:s.slice(0,n))+'</b>'+(n<0?'':escape(s.slice(n)))}
+function historyLicense(value:unknown,label:string){
+ if(typeof value!=='string'||!value.trim())return '';
+ const url=URL.parse(value);
+ return url?.protocol==='https:'&&!url.username&&!url.password
+  ? '<a href="'+escape(url.href)+'">'+label+'</a>'
+  : escape(label+' · '+value);
+}
 
 function fashionPhotos(item:any){
  if(!Array.isArray(item.photos)||item.photos.length<1)throw Error('editorial_photo_required');
@@ -76,10 +83,11 @@ export function buildEditorial(space:string,item:any,override?:string,textOnly=f
   footer=item.photos.map((p:any)=>[p.caption&&escape(p.caption),p.source_url?'<a href="'+escape(https(p.source_url))+'">Источник: '+escape(p.credit||'Архив')+'</a>':p.credit&&escape(p.credit)].filter(Boolean).join('\n')).join('\n\n');
   if(item.source_url&&!item.photos.some((p:any)=>p.source_url===item.source_url))footer+='\n\n<a href="'+escape(https(item.source_url))+'">Источник материала</a>';
   if(item.history_revision){
-   footer+='\n<a href="'+escape(https(item.photos[0].license))+'">Лицензия фото</a>';
+   const license=historyLicense(item.photos[0].license,'Лицензия фото');
+   if(license)footer+='\n'+license;
    for(const source of item.sources){
-    footer+='\n\n<a href="'+escape(https(source.url))+'">'+escape(source.credit||'Источник материала')+'</a>';
-    if(source.license)footer+=' · <a href="'+escape(https(source.license))+'">Лицензия источника</a>';
+    const credit=source.url?'<a href="'+escape(https(source.url))+'">'+escape(source.credit||'Источник материала')+'</a>':escape(source.credit);
+    footer+='\n\n'+[credit,historyLicense(source.license,'Лицензия источника')].filter(Boolean).join(' · ');
    }
   }
   if(item.photo_note)footer+='\n\n'+escape(item.photo_note);
@@ -204,5 +212,5 @@ export async function handleEditorial(b:any,c:Context){
   }
   return result({ok:true,status:'published',message_ids:saved.message_ids,url:'https://t.me/stamboi/'+saved.message_ids[0]});
  }catch(e){const error=String((e as Error).message);const allowed=['editorial_unavailable','editorial_changed','editorial_photo_required','editorial_text_invalid','media_download_failed','media_size_invalid','media_format_invalid','too_many_images','telegram_configuration_required','fashion_publication_approval_required',
-  'history_public_rights_required','history_publication_approval_required','history_attribution_required','history_source_required','history_photo_dimensions'];return result({error:allowed.includes(error)?error:'request_failed'},409)}
+  'history_photo_dimensions'];return result({error:allowed.includes(error)?error:'request_failed'},409)}
 }

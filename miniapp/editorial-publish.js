@@ -14,15 +14,6 @@ class MySpaceEditorialPublisher {
   this.dialog.append(close,title,channel,this.message,this.preview,this.editor,this.update,this.confirm);document.body.append(this.dialog);
   this.dialog.addEventListener('cancel',e=>{if(this.publishing)e.preventDefault()});
  }
- historyError(code){
-  return {
-   history_public_rights_required:'Публикация недоступна. Нужны подтверждённые права на публичное использование фотографии по CC0 1.0 или Public Domain Mark 1.0.',
-   history_publication_approval_required:'Публикация недоступна. Для этой версии карточки ещё нет допуска к публичному использованию.',
-   history_source_required:'Публикация недоступна. Проверь ссылки на материал и архивную фотографию.',
-   history_attribution_required:'Публикация недоступна. Не хватает подписи к фотографии или сведений об авторстве.',
-   history_photo_dimensions:'Оригинальная фотография не подходит по размеру для отправки в Telegram.'
-  }[code];
- }
  attach(root,space,id,photoSource,historyRevision){
   const box=document.createElement('div');box.className='ep-actions';box.dataset.epSpace=space;box.dataset.epId=id;
   const button=document.createElement('button');button.type='button';button.className='ep-open';button.onclick=()=>this.prepare(space,id,undefined,photoSource,historyRevision);box.append(button);root.append(box);this.paint(box);
@@ -52,9 +43,9 @@ class MySpaceEditorialPublisher {
   }).catch(()=>{}).finally(()=>{if(this.syncing===request)this.syncing=null});
   this.syncing=request;return request;
  }
- error(error){return ({fashion_publication_approval_required:'Публичная публикация этой версии ещё не допущена.',editorial_photo_required:'Нужна фотография именно к этому материалу. Публикация без фото недоступна.',media_download_failed:'Не удалось загрузить одно из фото. Ничего нового не отправлено.',media_format_invalid:'Одно из фото имеет неподдерживаемый формат.',media_size_invalid:'Одно из фото превышает допустимый размер.',editorial_changed:'Материал или фото изменились. Открой свежий предпросмотр перед отправкой.',editorial_unavailable:'Материал пока недоступен в опубликованной версии приложения.',editorial_text_invalid:'Проверь текст: он пустой или превышает допустимый объём.',delivery_unconfirmed:'Результат последней отправки требует проверки. Повтор заблокирован, чтобы не создать дубль.',already_processing:'Этот материал уже отправляется.',already_published:'Материал уже опубликован.',partial_revision_changed:'Часть поста уже отправлена, а материал изменился. Сначала нужна ручная сверка канала.',telegram_bot_not_allowed:'У бота нет доступа к каналу.',telegram_bot_not_admin:'Боту нужны права публикации в канале.',telegram_media_invalid:'Telegram отклонил одно из изображений.',telegram_configuration_required:'Нужно проверить подключение бота.'})[error.message]||'Не удалось выполнить действие: '+error.message}
+ error(error){return ({history_photo_dimensions:'Оригинальная фотография не подходит по размеру для отправки в Telegram.',fashion_publication_approval_required:'Публичная публикация этой версии ещё не допущена.',editorial_photo_required:'Нужна фотография именно к этому материалу. Публикация без фото недоступна.',media_download_failed:'Не удалось загрузить одно из фото. Ничего нового не отправлено.',media_format_invalid:'Одно из фото имеет неподдерживаемый формат.',media_size_invalid:'Одно из фото превышает допустимый размер.',editorial_changed:'Материал или фото изменились. Открой свежий предпросмотр перед отправкой.',editorial_unavailable:'Материал пока недоступен в опубликованной версии приложения.',editorial_text_invalid:'Проверь текст: он пустой или превышает допустимый объём.',delivery_unconfirmed:'Результат последней отправки требует проверки. Повтор заблокирован, чтобы не создать дубль.',already_processing:'Этот материал уже отправляется.',already_published:'Материал уже опубликован.',partial_revision_changed:'Часть поста уже отправлена, а материал изменился. Сначала нужна ручная сверка канала.',telegram_bot_not_allowed:'У бота нет доступа к каналу.',telegram_bot_not_admin:'Боту нужны права публикации в канале.',telegram_media_invalid:'Telegram отклонил одно из изображений.',telegram_configuration_required:'Нужно проверить подключение бота.'})[error.message]||'Не удалось выполнить действие: '+error.message}
  async prepare(space,id,text,photoSource,historyRevision){
-  if(this.busy||!this.enabled())return;this.target={space,id,photoSource,historyRevision};this.data=null;this.busy=true;this.close.disabled=false;this.confirm.disabled=true;this.update.disabled=true;this.message.textContent='Проверяю материал и фотографии…';this.preview.replaceChildren();this.editor.hidden=true;this.update.hidden=true;
+  if(this.busy||!this.enabled())return;this.target={space,id,photoSource,historyRevision};this.data=null;this.busy=true;this.close.disabled=false;this.confirm.disabled=true;this.update.disabled=true;this.message.textContent=historyRevision!==undefined?'Загружаю предпросмотр…':'Проверяю материал и фотографии…';this.preview.replaceChildren();this.editor.hidden=true;this.update.hidden=true;
   const session=this.session;
   if(!this.dialog.open)this.dialog.showModal();
   try{
@@ -86,7 +77,7 @@ class MySpaceEditorialPublisher {
    this.confirm.disabled=['published','publishing','uncertain'].includes(data.status);
    this.confirm.textContent=data.next_part>0?'Подтвердить продолжение публикации':'Подтвердить и опубликовать';
    if(data.status==='failed'&&data.next_part>0)this.message.textContent='Уже отправлено частей: '+data.next_part+'. Будут отправлены только оставшиеся.';
-  }catch(e){if(session===this.session){this.data=null;this.message.textContent=this.historyError(e.message)||this.error(e)}}finally{if(session===this.session){this.busy=false;this.update.disabled=false}}
+  }catch(e){if(session===this.session){this.data=null;this.message.textContent=this.error(e)}}finally{if(session===this.session){this.busy=false;this.update.disabled=false}}
  }
  copyHTML(html,root){
   const doc=new DOMParser().parseFromString(html,'text/html');const copy=(node,parent)=>{if(node.nodeType===3){parent.append(document.createTextNode(node.textContent));return}if(node.nodeType!==1)return;let dest=parent;const tag=node.tagName.toLowerCase();if(['b','i','a'].includes(tag)){dest=document.createElement(tag);if(tag==='a'){try{const url=new URL(node.getAttribute('href'));if(url.protocol!=='https:')return;dest.href=url.href;dest.target='_blank';dest.rel='noopener noreferrer'}catch{return}}parent.append(dest)}for(const child of node.childNodes)copy(child,dest)};for(const child of doc.body.childNodes)copy(child,root);
@@ -103,7 +94,7 @@ class MySpaceEditorialPublisher {
    this.generation++;this.states.set(space+':'+id,{status:'published',message_ids:result.message_ids});this.repaint();this.message.textContent='Опубликовано в Telegram.';const link=document.createElement('a');link.href=result.url;link.target='_blank';link.rel='noopener noreferrer';link.textContent='Открыть пост ↗';this.message.append(document.createElement('br'),link);
   }catch(e){
    if(session!==this.session)return;
-   this.message.textContent=e.name==='TimeoutError'?'Время ожидания истекло. Проверь статус отправки перед повтором.':(this.historyError(e.message)||this.error(e))+(e.telegramDescription?'\nTelegram: '+e.telegramDescription:'');await this.sync(true)
+   this.message.textContent=e.name==='TimeoutError'?'Время ожидания истекло. Проверь статус отправки перед повтором.':this.error(e)+(e.telegramDescription?'\nTelegram: '+e.telegramDescription:'');await this.sync(true)
   }
   finally{if(session===this.session){this.busy=false;this.publishing=false;this.close.disabled=false;this.update.disabled=false;this.editor.disabled=false}}
  }

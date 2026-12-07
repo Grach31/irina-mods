@@ -672,7 +672,7 @@ body>nav.nav{display:none!important}
 <script src="network.js?v=20261128"></script>
 <script src="notifications.js?v=20261128"></script>
 <script src="gestures.js?v=20261114-1"></script>
-<script src="editorial-publish.js?v=20261207-history"></script>
+<script src="editorial-publish.js?v=20261207-delivered"></script>
 <script>
 (()=>{'use strict';
 let tg=window.Telegram?.WebApp;const BASE='https://raw.githubusercontent.com/Grach31/irina-mods/main/';
@@ -900,7 +900,7 @@ async function msLoadPrivateHistory(){
  const next=new Map(),fresh=[];
  try{
   if(!privateHistoryReader){
-   const [mod,client]=await Promise.all([msDeadline(()=>import('./private-history.mjs?v=20261204-history'),6000),authClient()]);
+   const [mod,client]=await Promise.all([msDeadline(()=>import('./private-history.mjs?v=20261207-delivered'),6000),authClient()]);
    if(!current())throw Error('session_changed');
    privateHistoryReader=mod.createPrivateHistoryReader(client,msDeadline);
   }

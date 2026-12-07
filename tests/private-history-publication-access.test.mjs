@@ -13,7 +13,6 @@ test('only the owner can preview private history and read its publication state'
  const env={
   SUPABASE_URL:'https://test.supabase.invalid',
   SUPABASE_SERVICE_ROLE_KEY:serviceKey,
-  MYSPACE_HISTORY_PUBLICATION_APPROVALS:JSON.stringify({[id]:history_revision}),
  };
  let serve,storageReads=0;
  t.mock.method(globalThis,'fetch',async (input,options) => {

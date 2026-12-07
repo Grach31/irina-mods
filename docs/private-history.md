@@ -17,9 +17,8 @@ The manifest is a My Space history item extended with a private marker:
 `description`, `then`, `now`, `category`, `source_url`, `photos`,
 `event_date`), and the original binding (`original_sha256`,
 `original_object`, `original_width`, `original_height`, `original_bytes`,
-`evidence_sha256`, `card_sha256`). GCC determines permitted use. Attribution,
-licence, rights information, and verification status are optional for private display.
-The reader preserves supplied metadata, requires source links, and verifies the stored JPEG.
+`evidence_sha256`, `card_sha256`). The reader preserves supplied source,
+attribution and licence metadata and verifies the stored JPEG.
 
 `event_date.precision` supports `year`, `day`, `decade` and `approx`.
 `decade` values use the canonical `1950s` form; `approx` values use
@@ -74,24 +73,17 @@ count must match the manifest before a Blob URL is shown. `index.html` merges
 the owner rows with the static catalog, marks them as
 «Приватный черновик», and shows the original caption, credit, license and
 museum source. The owner can open «Опубликовать в Telegram» from a private card
-to check eligibility and review the exact post.
+to review the exact post.
 
 ## Manual publication to Stambo.i
 
 The existing `myspace-publish` function authorizes the owner before reading the
 private manifest. The request names the story and includes the SHA-256 of the
 manifest currently shown in My Space. On each preview and publish request, the
-server verifies the raw Storage manifest, the archive and source links, photo
-attribution, public rights, and the original JPEG path, size and SHA-256. A
-private-use declaration or unverified rights blocks the action with an
-explanation in the dialog.
-
-After review of public usage rights and source attribution, the owner can
-approve a specific stored version with `MYSPACE_HISTORY_PUBLICATION_APPROVALS`.
-This Edge Function secret is a JSON object mapping story ID to the SHA-256 of
-the exact stored manifest bytes from the verified delivery. An empty map
-allows zero private publications. The server requires verified CC0 1.0 or a
-Public Domain Mark 1.0 on both the manifest and photo. The manifest's
+server verifies the raw Storage manifest and the original JPEG path, size and
+SHA-256. Any delivered card with an intact original is eligible for manual
+publication. The preview carries source, credit and licence metadata when
+supplied. The owner decides whether to send it. The manifest's
 `publication_allowed=false` remains the private-delivery marker.
 
 My Space uses the same modal as public history. It shows the full text,
@@ -101,8 +93,7 @@ revision. The shared editorial state stores the post link and checkpoints
 accepted parts under the same story ID as the public catalog. On a confirmed
 rejection, reopening the preview can resume the unsent parts. If the result
 is uncertain, publication stays blocked until manual verification.
-Deploy the updated Edge Function before rolling out the UI. Grant publication
-approval only to individual manifest revisions that passed rights review.
+Deploy the updated Edge Function before rolling out the UI.
 
 ## Idempotency and integrity
 
@@ -123,13 +114,13 @@ itself shows the license next to the source and credit.
 
 ## Verification
 
-- `tests/private-history.test.mjs` — owner read, stranger denial, altered
-  JPEG rejection, manifest contract, path/mode/rights substitution rejection,
+- `tests/private-history.test.mjs` — owner read with optional source metadata,
+  stranger denial, altered JPEG rejection, manifest and path validation,
   duplicate folder rows.
 - `tests/private-history-dom.cjs` — logout during load: reader closed, Blob
   released, cache/DOM cleared, late result ignored.
-- `tests/history-license-dom.cjs` — owner action, source, credit, license,
-  full original preview, explicit confirmation, post link and rights refusal.
+- `tests/history-license-dom.cjs` — owner action, source, credit, licence,
+  full original preview, explicit confirmation and post link for CC BY-SA.
 - `tests/editorial-publication.test.mjs` and
   `tests/private-history-publication-access.test.mjs` — publication using the
   stored PH9873 and Claire McCardell cards, owner access, revision binding,
