@@ -1,7 +1,7 @@
 import {TelegramRejected,validateCaption,publicationMedia,downloadPublicationPhotos,convertPublicationWebp,telegramRejection} from './core.ts';
 import {editorialFiles,handleEditorial,isPrivateFashionId} from './editorial.ts';
 import {ownerPrivateFashion} from './private-fashion-publish.ts';
-import {approvedPrivateHistory} from './private-history-publish.ts';
+import {loadPrivateHistory} from './private-history-publish.ts';
 import {handlePrivateModa,PRIVATE_MODA_ACTIONS} from './private-moda.ts';
 const enc=new TextEncoder();
 const b64=(v:string)=>Uint8Array.from(atob(v.replace(/-/g,"+").replace(/_/g,"/").padEnd(Math.ceil(v.length/4)*4,"=")),x=>x.charCodeAt(0));
@@ -76,7 +76,7 @@ Deno.serve(async req=>{
   const context={...editorialContext,includePrivate,privateFashion:privateEdition?(cardId:string)=>
     ownerPrivateFashion(cardId,Deno.env.get('MYSPACE_FASHION_PUBLICATION_APPROVALS'),privateDraftObject):undefined,
    privateHistory:includePrivate?(cardId:string,revision:unknown)=>
-    approvedPrivateHistory(cardId,revision,Deno.env.get('MYSPACE_HISTORY_PUBLICATION_APPROVALS'),privateDraftObject):undefined};
+    loadPrivateHistory(cardId,revision,privateDraftObject):undefined};
   const result=await handleEditorial(b,context);return respond(result.body,result.status);
  }
  if(PRIVATE_MODA_ACTIONS.includes(action)){const result=await handlePrivateModa(b,privateModaContext(),moderatorId);return respond(result.body,result.status)}

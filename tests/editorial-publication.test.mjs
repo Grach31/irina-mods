@@ -4,7 +4,7 @@ import {createHash} from 'node:crypto';
 import {readFileSync} from 'node:fs';
 import {buildEditorial,handleEditorial,findsPhoto} from '../supabase/functions/myspace-publish/editorial.ts';
 import {ownerPrivateFashion} from '../supabase/functions/myspace-publish/private-fashion-publish.ts';
-import {approvedPrivateHistory} from '../supabase/functions/myspace-publish/private-history-publish.ts';
+import {loadPrivateHistory} from '../supabase/functions/myspace-publish/private-history-publish.ts';
 import {downloadPublicationPhotos,visibleCaption} from '../supabase/functions/myspace-publish/core.ts';
 const photo='https://brand.example/photo.jpg';
 const news={id:'news-1',title:'Новая коллекция',summary:'Краткая выжимка.',why:'Почему это интересно.',source:'Издание',url:'https://source.example/article',image_url:photo,image_credit:'Бренд / Издание'};
@@ -69,8 +69,7 @@ function privateHistoryFixture({name='history-decade',mode,transform=()=>{}}={})
  let manifest=Buffer.from(JSON.stringify(item)),photo=original;
  const revision=createHash('sha256').update(manifest).digest('hex');
  const requests=[];
- let approvals=JSON.stringify({[item.id]:revision});
- const privateHistory=(id,hash)=>approvedPrivateHistory(id,hash,approvals,async path=>{
+ const privateHistory=(id,hash)=>loadPrivateHistory(id,hash,async path=>{
   requests.push(path);
   if(path==='history/'+item.id+'/manifest.json')return new Response(manifest);
   if(path===item.original_object)return new Response(photo);
@@ -82,7 +81,6 @@ function privateHistoryFixture({name='history-decade',mode,transform=()=>{}}={})
   ...f,item,original,requests,revision,
   preview:()=>f.call('editorial_preview',{history_revision:revision}),
   publish:approved=>f.call('editorial_publish',{history_revision:revision,revision:approved}),
-  revoke:()=>{approvals='{}'},
   changeManifest:()=>{manifest=Buffer.concat([manifest,Buffer.from('\n')])},
   changeOriginal:()=>{photo=Buffer.from(original);photo[photo.length-1]^=1},
  };
@@ -116,26 +114,45 @@ test('existing private Time Machine cards preserve copy and publish exactly the 
   assert.deepEqual(f.get().uploaded,[f.original]);
  }
 });
-test('private Time Machine fails closed on missing public rights, source, attribution, or approval',async()=>{
+test('private Time Machine previews and sends delivered cards without an editorial admission check',async()=>{
+ const license='https://creativecommons.org/licenses/by-sa/4.0/';
  const cases=[
-  ['history_public_rights_required',m=>{m.rights_verified=false;m.private_use_basis={template:'Copyrighted free use'}}],
-  ['history_public_rights_required',m=>{delete m.rights_verified}],
-  ['history_public_rights_required',m=>{m.license=m.photos[0].license='https://creativecommons.org/licenses/by-sa/4.0/'}],
-  ['history_public_rights_required',m=>{m.photos[0].license='https://creativecommons.org/licenses/by/4.0/'}],
-  ['history_source_required',m=>{m.photos[0].source_url='http://archive.example/item'}],
-  ['history_attribution_required',m=>{m.photos[0].credit=' '}],
-  ['editorial_changed',m=>{m.original_object='drafts/another-owner/private.jpg'}],
+  {transform:m=>{
+   m.rights_verified=false;
+   m.private_use_basis={template:'CC BY-SA 4.0'};
+   m.license=m.photos[0].license=license;
+  },link:license},
+  {transform:m=>{
+   delete m.rights_verified;
+   m.license=m.credit=m.source_credit=m.source_license=null;
+   m.source_url='javascript:alert(1)';
+   m.photos=[];
+  }},
+  {transform:m=>{
+   m.license=m.photos[0].license='Лицензия источника';
+   m.photos[0].credit=m.credit=null;
+   m.photos[0].source_url='http://archive.example/item';
+  },label:'Лицензия источника'},
  ];
- for(const [code,transform] of cases){
+ for(const {transform,link,label} of cases){
   const f=privateHistoryFixture({transform});
-  assert.equal((await f.preview()).body.error,code);
-  assert.equal(f.requests.length,1);
+  const preview=await f.preview();
+  assert.equal(preview.status,200);
+  assert.deepEqual(f.requests,['history/'+f.item.id+'/manifest.json',f.item.original_object]);
+  assert(!preview.body.html.includes('href="javascript:')&&!preview.body.html.includes('href="http:'));
+  if(link)assert(preview.body.html.includes(link));
+  if(label)assert(preview.body.plain.includes(label));
   assert.equal(f.get().row,null);
   assert.equal(f.get().sendCount,0);
+  assert.equal((await f.publish(preview.body.revision)).body.status,'published');
+  assert.deepEqual(f.get().uploaded,[f.original]);
  }
- const f=privateHistoryFixture(),p=await f.preview();
- f.revoke();
- assert.equal((await f.publish(p.body.revision)).body.error,'history_publication_approval_required');
+});
+test('private Time Machine refuses an original outside the story path before reading it',async()=>{
+ const f=privateHistoryFixture({transform:m=>{m.original_object='drafts/another-owner/private.jpg'}});
+ assert.equal((await f.preview()).body.error,'editorial_changed');
+ assert.equal(f.requests.length,1);
+ assert.equal(f.get().row,null);
  assert.equal(f.get().sendCount,0);
 });
 test('a replaced manifest or same-size original fails before a private Time Machine claim',async()=>{

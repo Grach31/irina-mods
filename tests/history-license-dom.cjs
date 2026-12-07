@@ -1,5 +1,4 @@
-// The owner history card shows its archive attribution and uses the shared
-// Telegram preview. Publication stays blocked when the server refuses rights.
+// The owner can preview and confirm a delivered CC BY-SA Time Machine card.
 const fs = require('node:fs');
 const path = require('node:path');
 const assert = require('node:assert/strict');
@@ -25,9 +24,11 @@ const assert = require('node:assert/strict');
 
   const {buildEditorial} = require(path.join(root, 'supabase/functions/myspace-publish/editorial.ts'));
   const manifest = JSON.parse(fs.readFileSync(path.join(__dirname, 'fixtures/history/history-manifest.json')));
+  manifest.license = manifest.photos[0].license = 'https://creativecommons.org/licenses/by-sa/4.0/';
+  manifest.rights_verified = false;
   const history = {...manifest, privatePreview: true, revision: 'b'.repeat(64),
     privateOriginal: {hash: manifest.original_sha256}};
-  const post = buildEditorial('history', {...manifest, photos: [{...manifest.photos[0],
+  const post = buildEditorial('history', {...manifest, history_revision: history.revision, sources: [], photos: [{...manifest.photos[0],
     url: 'https://myspace.invalid/history/' + manifest.original_sha256 + '.jpg'}]});
   const requests = [];
   let published = false;
@@ -38,8 +39,7 @@ const assert = require('node:assert/strict');
   window.__privateHistory = {
     createPrivateHistoryReader() {
       return {
-        async load() { return [history,{...history,id:'without-rights',rights_verified:false,license:null,credit:null,
-          photos:[{url:'blob:private-photo',caption:'Кадр',source_url:'https://museum.example/other'}]}]; },
+        async load() { return [history]; },
         async photo() { return {url: 'blob:private-photo', release() {}}; },
         close() {}
       };
@@ -63,8 +63,6 @@ const assert = require('node:assert/strict');
         [{space: 'history', source_id: history.id, status: 'published', message_ids: [501]}] : []});
       if (body.action === 'editorial_preview') {
         assert.equal(body.history_revision, history.revision);
-        if (body.id === 'without-rights') return {ok: false, status: 409,
-          json: async () => ({error: 'history_public_rights_required'})};
         return ok({...post, history_revision: history.revision, revision: 'c'.repeat(64), status: 'draft', message_ids: []});
       }
       if (body.action === 'editorial_publish') {
@@ -81,7 +79,7 @@ const assert = require('node:assert/strict');
   };
   window.supabase = {createClient: window.__createClient};
   window.localStorage.setItem('myspace.auth.v1', 'fixture');
-  inline = inline.replace("import('./private-history.mjs?v=20261204-history')",
+  inline = inline.replace("import('./private-history.mjs?v=20261207-delivered')",
     'Promise.resolve(window.__privateHistory)');
   window.eval(fs.readFileSync(path.join(root, 'miniapp/network.js'), 'utf8'));
   for (const name of ['notifications.js', 'gestures.js', 'editorial-publish.js']) {
@@ -104,7 +102,7 @@ const assert = require('node:assert/strict');
   const card = get('historyItems').querySelector(cardSelector);
   const links = [...card.querySelectorAll('figure a')].map(link => link.textContent);
   assert(links.includes('Источник: ' + manifest.photos[0].credit), 'source and credit are shown');
-  assert(links.includes('Лицензия: CC0 1.0'), 'archive license is shown');
+  assert(links.includes('Лицензия: CC BY-SA 4.0'), 'archive license is shown');
   assert.equal(card.textContent.includes('Приватный черновик'), true, 'private marker is shown');
   const dialog = doc.querySelector('.editorial-publish-dialog');
   const confirm = dialog.querySelector('.ep-confirm');
@@ -113,6 +111,7 @@ const assert = require('node:assert/strict');
   card.querySelector('.ep-open').click();
   await settle(() => dialog.open && !confirm.disabled, 'confirmable original preview');
   assert.equal(dialog.querySelector('img').src, 'blob:private-photo');
+  assert(dialog.querySelector('a[href="'+manifest.license+'"]'));
   assert.ok(dialog.textContent.includes(manifest.then) && dialog.textContent.includes(manifest.now));
   assert.equal(sends(), 0);
   confirm.click();
@@ -120,18 +119,6 @@ const assert = require('node:assert/strict');
   await settle(() => card.querySelector('.ep-actions a'), 'published link');
   assert.equal(sends(), 1);
   assert.equal(card.querySelector('.ep-actions a').href, 'https://t.me/stamboi/501');
-  dialog.querySelector('.ep-close').click();
-
-  const other=get('historyItems').querySelector('[data-material-id="without-rights"]');
-  assert.equal(other.querySelector('figure a').textContent,'Источник фотографии');
-  assert.ok(other.textContent.includes('Права не подтверждены'));
-  assert.ok(!other.textContent.includes('Лицензия:')&&!other.textContent.includes('undefined'));
-  other.querySelector('.ep-open').click();
-  await settle(() => dialog.textContent.includes('Нужны подтверждённые права на публичное использование фотографии'), 'blocked rights');
-  assert.equal(confirm.disabled, true);
-  confirm.click();
-  assert.equal(sends(), 1);
-
-  console.log('PASS: owner history publication preview, explicit confirmation, post link and rights refusal');
+  console.log('PASS: CC BY-SA Time Machine preview, explicit confirmation and post link');
   window.happyDOM.abort();
 })().catch(error => { console.error(error); process.exit(1); });
