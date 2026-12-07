@@ -27,7 +27,7 @@ const fs=require('node:fs'),path=require('node:path'),assert=require('node:asser
  inline=inline.replace("import('./private-fashion.mjs?v=20261207-reader')","Promise.resolve({createPrivateFashionReader:()=>({load:async()=>[],report:()=>({listed:0,loaded:0,unreadable:0,invalid:0}),owns:()=>false,close:()=>{}})})");
  window.eval(fs.readFileSync(path.join(root,'miniapp/network.js'),'utf8'));
  for(const name of ['notifications.js','gestures.js','editorial-publish.js'])window.eval(fs.readFileSync(path.join(root,'miniapp',name),'utf8'));window.eval(inline);
- const settle=async(check,label)=>{for(let i=0;i<200;i++){if(check())return;await new Promise(r=>setTimeout(r,5))}throw Error('Timed out: '+label)};
+ const settle=async(check,label,attempts=200)=>{for(let i=0;i<attempts;i++){if(check())return;await new Promise(r=>setTimeout(r,5))}throw Error('Timed out: '+label)};
  const click=id=>doc.getElementById(id).click(),get=id=>doc.getElementById(id);
  await settle(()=>get('pwaBoot').classList.contains('hidden'),'boot');
  assert.equal(count('catalog.json'),0);click('openModa');await settle(()=>doc.querySelector('#list .draft'),'Moda entry');
@@ -52,8 +52,11 @@ const fs=require('node:fs'),path=require('node:path'),assert=require('node:asser
   photo.dispatchEvent(new window.Event('error'));
   await settle(()=>photo.src===new URL(candidate.url,window.location.href).href,'fallback news photo');
  }
+ // The explicit retry above can already have added the retry query parameter.
+ // Wait for the next URL assignment before simulating its failure.
+ const lastAttempt=photo.src;
  photo.dispatchEvent(new window.Event('error'));
- await settle(()=>photo.src.includes('_ms_photo_retry'),'last news photo retry');
+ await settle(()=>photo.src!==lastAttempt&&photo.src.includes('_ms_photo_retry'),'last news photo retry',400);
  photo.dispatchEvent(new window.Event('error'));
  assert(photo.hidden);assert(!artwork.classList.contains('has-photo'));
  assert(artwork.querySelector('small').textContent.includes('Фото временно недоступно'));
