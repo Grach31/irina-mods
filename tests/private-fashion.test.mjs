@@ -127,3 +127,28 @@ test('owner can read the exact five-card GCC issue and all ten gallery objects',
  assert.equal(new Set(pictures).size,10);
  reader.close();
 });
+
+test('reports unreadable and invalid cards separately without hiding verified text-only cards',async()=>{
+ const good='fd-2026-12-07-'+'b'.repeat(64),bad='fd-2026-12-07-'+'c'.repeat(64),missing='fd-2026-12-07-'+'d'.repeat(64);
+ const valid=structuredClone(manifest);
+ valid.id=good;
+ Object.assign(valid.item,{id:good,added_at:'2026-12-07',event_date:null,event_date_note:'В сезоне 2026/27.',photos:[]});
+ const invalid=structuredClone(valid);invalid.id=bad;invalid.item.id=bad;delete invalid.item.event_date_note;
+ const path=id=>'fashion-daily/'+id+'/manifest.json';
+ const {reader,objects}=fixture(new Map([
+  [path(good),Buffer.from(JSON.stringify(valid))],
+  [path(bad),Buffer.from(JSON.stringify(invalid))],
+  ['fashion-daily/'+missing+'/'+hash+'.jpg',raw],
+ ]));
+ const items=await reader.load();
+ assert.deepEqual(items.map(item=>item.id),[good]);
+ assert.deepEqual(reader.report(),{listed:3,loaded:1,unreadable:1,invalid:1});
+ const recovered=structuredClone(valid);recovered.id=missing;recovered.item.id=missing;
+ objects.set(path(missing),Buffer.from(JSON.stringify(recovered)));
+ invalid.item.event_date_note='Дата события уточняется.';
+ objects.set(path(bad),Buffer.from(JSON.stringify(invalid)));
+ assert.equal((await reader.load()).length,3);
+ assert.deepEqual(reader.report(),{listed:3,loaded:3,unreadable:0,invalid:0});
+ reader.close();
+ assert.equal(reader.report(),null);
+});

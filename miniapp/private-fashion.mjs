@@ -80,7 +80,7 @@ async function sha(raw){
 export function createPrivateFashionReader(client,deadline){
  const store=client.storage.from(BUCKET),scope=new AbortController(),owned=new WeakSet();
  const images=new Map(),catalog=new Map(),urls=new Set();
- let loading=null;
+ let loading=null,lastReport=null;
 
  async function call(callback){
   return deadline(async signal=>{
@@ -110,16 +110,19 @@ export function createPrivateFashionReader(client,deadline){
   }
   const pending=[...ids];
   const result=new Array(pending.length);
+  let unreadable=0,invalid=0;
   async function loadNext(){
    for(let pos=0;pos<pending.length;pos++){
     // The slot marker prevents competing downloads of the same manifest.
     if(result[pos]!==undefined)continue;
     result[pos]=null;
     const id=pending[pos];
+    let stage='read';
     try{
      if(!catalog.has(id)){
       const item=await call(async signal=>{
        const raw=await bytes(await download(PREFIX+'/'+id+'/manifest.json',signal),MAX_MANIFEST);
+       stage='validation';
        return verifyFashionManifest(JSON.parse(new TextDecoder('utf-8',{fatal:true}).decode(raw)),id);
       });
       if(scope.signal.aborted)return;
@@ -128,21 +131,29 @@ export function createPrivateFashionReader(client,deadline){
      }
      result[pos]=catalog.get(id);
     }catch{
-     // A partial upload or invalid card must not suppress other cards.
+     // Keep good cards, but distinguish read failures from invalid manifests.
      if(scope.signal.aborted)return;
+     if(stage==='validation')invalid++;
+     else unreadable++;
     }
    }
   }
   await Promise.all(Array.from({length:Math.min(4,pending.length)},loadNext));
-  return result.filter(Boolean);
+  const items=result.filter(Boolean);
+  if(!scope.signal.aborted)lastReport={listed:pending.length,loaded:items.length,unreadable,invalid};
+  return items;
  }
 
  return {
   owns(item){return !scope.signal.aborted&&owned.has(item)},
   load(){
-   if(!loading)loading=loadRows().finally(()=>loading=null);
+   if(!loading){
+    lastReport=null;
+    loading=loadRows().finally(()=>loading=null);
+   }
    return loading;
   },
+  report(){return !scope.signal.aborted&&lastReport?{...lastReport}:null},
   photo(item,photo){
    requireValue(!scope.signal.aborted&&owned.has(item)&&item.photos.includes(photo)&&photo.object,
     'Unknown private Fashion Daily photo');
@@ -162,7 +173,7 @@ export function createPrivateFashionReader(client,deadline){
    return images.get(photo.object);
   },
   close(){
-   scope.abort();catalog.clear();images.clear();
+   scope.abort();catalog.clear();images.clear();lastReport=null;
    for(const url of urls)URL.revokeObjectURL(url);
    urls.clear();
   }
