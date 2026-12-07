@@ -67,16 +67,20 @@ class MySpaceNotifications {
    const dot=document.createElement('span');dot.className='ms-notice-dot';dot.setAttribute('aria-hidden','true');
    const copy=document.createElement('span');copy.className='ms-notice-copy';const meta=document.createElement('span');meta.className='ms-notice-meta';
    const category=document.createElement('span');category.textContent={draft:'MODA',edit:'MODA',updates:'MY SPACE',error:'ВАЖНО',published:'MODA',oura:'OURA RING'}[item.category]||'MY SPACE';const time=document.createElement('span');time.textContent=new Date(item.created_at).toLocaleTimeString('ru-RU',{hour:'2-digit',minute:'2-digit',timeZone:'Europe/Moscow'});meta.append(category,time);
-   const title=document.createElement('strong');title.textContent=item.title;const body=document.createElement('p');body.textContent=item.body;copy.append(meta,title,body);
+   const archived=Array.isArray(item.targets)&&item.targets.length>0&&this.activeTargets(item).length===0;
+   const title=document.createElement('strong');title.textContent=archived?'Архивное уведомление':item.title;const body=document.createElement('p');body.textContent=archived?'Этот раздел больше недоступен.':item.body;copy.append(meta,title,body);
    const arrow=document.createElement('span');arrow.className='ms-notice-arrow';arrow.textContent='›';arrow.setAttribute('aria-hidden','true');button.append(dot,copy,arrow);button.onclick=()=>this.open(item);root.append(button);
   }
   this.$('noticesMore').hidden=!this.more;this.$('noticesReadAll').disabled=this.unread===0;this.$('notificationsSpace').scrollTop=top;
  }
  day(at){const format=d=>new Intl.DateTimeFormat('ru-RU',{timeZone:'Europe/Moscow',year:'numeric',month:'2-digit',day:'2-digit'}).format(d);const d=new Date(at),now=new Date();return format(d)===format(now)?'Сегодня':format(d)===format(new Date(now-86400000))?'Вчера':d.toLocaleDateString('ru-RU',{day:'numeric',month:'long',year:'numeric',timeZone:'Europe/Moscow'})}
+ activeTargets(item){return (Array.isArray(item.targets)?item.targets:[]).filter(t=>t&&!['reels','trends'].includes(t.space)&&!(t.space==='notifications'&&['reels','trends'].includes(t.id)))}
  async open(item,delivery_ids=[]){if(this.opening)return;this.opening=true;this.returnTop=this.$('notificationsSpace').scrollTop;
   try{if(!item.read_at){item.read_at=new Date().toISOString();this.unread=Math.max(0,this.unread-1);this.readRevision++;this.badge()}
    this.pending.push({action:'read',id:item.id,delivery_ids});this.flush();
-   if(item.targets.length===1)await this.navigate(item.targets[0]);else{this.showSpace('noticeTargets');const root=this.$('noticeTargetsList');root.replaceChildren();for(const t of item.targets){const b=document.createElement('button');b.type='button';b.className='ms-notice-action ms-notice-target';const label={moda:'Moda',fashion:'Fashion Daily',reels:'Reels Studio',history:'Style Time Machine',trends:'Trend Radar',oura:'Oura Ring'}[t.space]||'Материал';b.textContent=label+' · '+t.id;b.onclick=()=>this.navigate(t);root.append(b)}}
+   const targets=this.activeTargets(item);
+   if(!targets.length){this.showSpace('hub');return}
+   if(targets.length===1)await this.navigate(targets[0]);else{this.showSpace('noticeTargets');const root=this.$('noticeTargetsList');root.replaceChildren();for(const t of targets){const b=document.createElement('button');b.type='button';b.className='ms-notice-action ms-notice-target';const label={moda:'Moda',fashion:'Fashion Daily',history:'Style Time Machine',oura:'Oura Ring'}[t.space]||'Материал';b.textContent=label+' · '+t.id;b.onclick=()=>this.navigate(t);root.append(b)}}
   }catch{this.showSpace('notifications');this.message('Материал временно недоступен. Попробуй открыть его ещё раз.')}finally{this.opening=false}
  }
  async readAll(){this.readRevision++;const before=this.serverTime;this.items.forEach(x=>{if(x.created_at<=before)x.read_at=new Date().toISOString()});this.unread=0;this.badge();this.render();this.pending.push({action:'read_all',before});await this.flush();await this.count(true)}

@@ -114,18 +114,34 @@ async function verify(engine, browser, width) {
   await page.locator('#pwaBoot').waitFor({state:'hidden'});
   assert.equal(await page.locator('#pwaGate').isVisible(), false);
   assert.deepEqual(await page.locator('.hub-card').evaluateAll(cards=>cards.map(x=>x.id)),
-    ['openModa','openFinds','openOura','openFashion','openTrends','openReels','openHistory']);
+    ['openModa','openFinds','openOura','openFashion','openHistory']);
   await page.locator('.hub-card img').evaluateAll(imgs => imgs.forEach(img => {img.loading='eager'}));
   await page.waitForFunction(()=>Array.from(document.querySelectorAll('.hub-card img')).every(img=>img.naturalWidth>0));
   const heading=await page.locator('.hub-logo').boundingBox(), bell=await page.locator('#openNotifications').boundingBox();
   assert(heading.x+heading.width<bell.x,'Notification control overlaps the wordmark');
   await screenshot(page,engine,width,'01-home');
-  await page.locator('#openHistory').scrollIntoViewIfNeeded();
-  await page.locator('#hub').evaluate(el=>{el.scrollTop=el.scrollHeight});
-  const last = await page.locator('#openHistory').boundingBox();
+  const layout=await page.locator('#hub').evaluate(el=>{
+    const cards=[...el.querySelectorAll('.hub-card')].map(x=>x.getBoundingClientRect());
+    return {scrollTop:el.scrollTop,overflow:el.scrollHeight-el.clientHeight,
+      horizontal:el.scrollWidth-el.clientWidth,heights:cards.map(x=>x.height),
+      first:cards[0].top,last:cards.at(-1).bottom,height:el.clientHeight};
+  });
+  assert.equal(layout.scrollTop,0);
+  assert(layout.overflow<=1,'Dashboard requires vertical scrolling: '+JSON.stringify(layout));
+  assert(layout.horizontal<=1,'Dashboard requires horizontal scrolling');
+  assert(layout.last<=layout.height+1&&layout.first>=0,'A dashboard card is outside the viewport');
+  assert(Math.max(...layout.heights)-Math.min(...layout.heights)<=1,'Dashboard card heights differ');
   assert.equal(await page.locator('#editorialNav').count(),0);
-  assert(last.y+last.height<=page.viewportSize().height,'Final dashboard section remains below the viewport');
-  await screenshot(page,engine,width,'02-home-scroll');
+  assert.equal(await page.locator('#openReels,#openTrends,#reelsSpace,#trendsSpace').count(),0);
+  for(const retired of ['reels','trends']){
+    await page.goto(app+'?space='+retired);
+    await page.locator('#pwaBoot').waitFor({state:'hidden'});
+    await page.locator('#hub').waitFor();
+  }
+  await page.evaluate(()=>sessionStorage.setItem('myspace.last-space.v1','trends'));
+  await page.goto(app);
+  await page.locator('#pwaBoot').waitFor({state:'hidden'});
+  await page.locator('#hub').waitFor();
   await page.locator('#openFinds').click();
   await page.getByText(products[0].title,{exact:true}).waitFor();
   await screenshot(page,engine,width,'03-finds');
@@ -173,8 +189,7 @@ async function verify(engine, browser, width) {
   await page.locator('#findsBack').click();
   for (const [entry, section, back, image] of [
     ['Moda','modaShell','modaBack','05-moda'],['Oura','ouraSpace','ouraBack','07-oura'],
-    ['Fashion','fashionSpace','fashionBack','08-fashion'],['Trends','trendsSpace','trendsBack','10-trend'],
-    ['Reels','reelsSpace','reelsBack','11-reels'],['History','historySpace','historyBack','12-history'],
+    ['Fashion','fashionSpace','fashionBack','08-fashion'],['History','historySpace','historyBack','12-history'],
     ['Notifications','notificationsSpace','noticesBack','13-notifications'],
     ['Settings','settingsSpace','settingsBack','14-settings'],
   ]) {

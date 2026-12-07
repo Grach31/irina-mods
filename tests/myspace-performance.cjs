@@ -214,8 +214,7 @@ async function testSite(browser, engine, root, label, latency, thorough) {
   let coverage, outageMs;
   if(label==='after'&&thorough){
    for(const [open,selector,back] of [
-    ['openFashion','.fashion-story','fashionBack'],['openTrends','#trendsItems [data-material-id]','trendsBack'],
-    ['openReels','#reelsItems [data-material-id]','reelsBack'],['openHistory','#historyItems [data-material-id]','historyBack'],
+    ['openFashion','.fashion-story','fashionBack'],['openHistory','#historyItems [data-material-id]','historyBack'],
     ['openFinds','#findsContent .finds-card','findsBack'],['openOura','#ouraSleep','ouraBack'],
     ['openNotifications','.ms-notice-row','noticesBack'],['openSettings','#settingsAccount','settingsBack'],
    ]){
@@ -233,7 +232,7 @@ async function testSite(browser, engine, root, label, latency, thorough) {
    mark=rows.length;await page.reload();await visible('#pwaGate');
    assert(!rows.slice(mark).some(x=>x.key.includes('supabase-2.105.0')||x.key==='catalog.json'||x.api));
    assert.deepEqual(errors,[]);
-   coverage='all nine screens, touch reload, navigation, logout during outage, SW and empty Cache Storage';
+   coverage='all seven screens, touch reload, navigation, logout during outage, SW and empty Cache Storage';
    await page.evaluate(()=>{localStorage.removeItem('perf.seeded');localStorage.removeItem('myspace.auth.logging-out')});
    fault['myspace-pwa:session_exchange']='hang';
    start=Date.now();await page.reload({waitUntil:'domcontentloaded'});await visible('#pwaGate');outageMs=Date.now()-start;

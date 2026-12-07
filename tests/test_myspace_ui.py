@@ -11,7 +11,7 @@ class MySpaceReleaseTests(unittest.TestCase):
         cls.html = (APP / "index.html").read_text(encoding="utf-8")
 
     def test_editorial_covers_are_bundled_webp(self):
-        for name in ("moda", "finds", "oura", "fashion", "trends", "reels", "history"):
+        for name in ("moda", "finds", "oura", "fashion", "history"):
             with self.subTest(name=name):
                 path = APP / "assets" / "editorial" / f"{name}.webp"
                 image = path.read_bytes()
@@ -19,10 +19,10 @@ class MySpaceReleaseTests(unittest.TestCase):
                 self.assertGreater(len(image), 5000)
                 self.assertIn(f"assets/editorial/{name}.webp", self.html)
 
-    def test_all_seven_sections_present(self):
-        for id_ in ("openModa", "openFinds", "openOura", "openFashion", "openReels", "openTrends", "openHistory"):
+    def test_all_five_sections_present(self):
+        for id_ in ("openModa", "openFinds", "openOura", "openFashion", "openHistory"):
             self.assertIn(f'id="{id_}"', self.html)
-        for id_ in ("settingsSpace", "reelsSpace", "trendsSpace", "historySpace"):
+        for id_ in ("settingsSpace", "historySpace"):
             self.assertIn(f'id="{id_}"', self.html)
 
     def test_editorial_sections_refresh_when_opened(self):
@@ -104,16 +104,16 @@ class MySpaceReleaseTests(unittest.TestCase):
         self.assertIn("Технический тест · не публиковать", self.html)
         self.assertIn("Ожидает одобрения", self.html)
 
-    def test_trend_radar_native_layout(self):
-        self.assertIn('id="trendsSpace"', self.html)
-        self.assertIn("function renderTrendRadar(data)", self.html)
-        self.assertIn("if(type==='trends'){renderTrendRadar(data);return}", self.html)
-        self.assertIn("trendCategories=['Все','Цвета','Фактуры'", self.html)
-        self.assertIn("trend-feature", self.html)
-        self.assertIn("trend-grid", self.html)
-        self.assertIn("image_url||item.photo?.url", self.html)
-        self.assertIn("trendPhotoCredit(item)", self.html)
-        self.assertIn("img.onerror=()=>card.classList.add('hidden')", self.html)
+    def test_retired_sections_are_not_rendered_or_loaded(self):
+        for token in ('id="openReels"', 'id="openTrends"', 'id="reelsSpace"',
+                      'id="trendsSpace"', 'renderTrendRadar', 'reels-studio.json',
+                      'trend-radar.json', 'data-hub-finds'):
+            self.assertNotIn(token, self.html)
+        self.assertIn("msRetiredSpaces.has(requestedSpace)?'hub'", self.html)
+        self.assertIn("if(msRetiredSpaces.has(space))", self.html)
+        css = (APP / "myspace-editorial.css").read_text(encoding="utf-8")
+        self.assertIn("repeat(5, minmax(min-content, 1fr))", css)
+
     def test_historical_photo_renderer_present(self):
         self.assertIn("msHistoryFigure(", self.html)
 

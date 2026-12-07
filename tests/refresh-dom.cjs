@@ -58,7 +58,7 @@ const fs=require('node:fs'),path=require('node:path'),assert=require('node:asser
  assert(photo.hidden);assert(!artwork.classList.contains('has-photo'));
  assert(artwork.querySelector('small').textContent.includes('Фото временно недоступно'));
  await refresh(doc.querySelector('.fashion-story'),'fashion-daily.json');doc.querySelector('.fashion-story').click();assert(get('fashionArticle').querySelector('.fashion-artwork img'),'article shares the photo renderer');await refresh(get('fashionArticle'),'fashion-daily.json');assert.equal(get('fashionArticle').classList.contains('hidden'),false,'article stays open');click('fashionBack');click('fashionBack');
- for(const [open,type,file] of [['openReels','reels','reels-studio.json'],['openTrends','trends','trend-radar.json'],['openHistory','history','style-time-machine.json']]){
+ for(const [open,type,file] of [['openHistory','history','style-time-machine.json']]){
   click(open);await settle(()=>get(type+'Items').querySelector('[data-material-id]'),type);const card=get(type+'Items').querySelector('[data-material-id]');await refresh(card,file);
   offline=true;const content=get(type+'Items').textContent;drag(get(type+'Items'));await settle(()=>!get('pullIndicator').classList.contains('loading'),'offline '+type);assert.equal(get('pullMessage').textContent,'Не удалось обновить');assert.equal(get(type+'Items').textContent,content,'keep cached content');offline=false;click(type+'Back');
  }
@@ -67,5 +67,5 @@ const fs=require('node:fs'),path=require('node:path'),assert=require('node:asser
  drag(get('settingsAccount'));await settle(()=>!get('pullIndicator').classList.contains('loading'),'local settings');assert.equal(get('pullMessage').textContent,'Обновлено');click('settingsBack');click('openModa');await refresh(doc.querySelector('#list .draft'),'catalog.json');
  // A slow request blocks duplicate pulls; a navigation hides its old indicator.
  let release;hold={key:'catalog.json',promise:new Promise(r=>release=r)};drag(doc.querySelector('#list .draft'));await settle(()=>get('pullIndicator').classList.contains('loading'),'slow request');const total=count('catalog.json');drag(doc.querySelector('#list .draft'));assert.equal(count('catalog.json'),total);click('openOura');assert.equal(get('pullIndicator').classList.contains('shown'),false);release();hold=null;await settle(()=>!get('pullIndicator').classList.contains('loading'),'slow finish');
- console.log('PASS: all six sections, document scrolling, draft/article preservation, notification/settings refresh, cached errors, duplicate prevention and navigation');window.happyDOM.abort();
+ console.log('PASS: retained sections, document scrolling, draft/article preservation, notification/settings refresh, cached errors, duplicate prevention and navigation');window.happyDOM.abort();
 })().catch(e=>{console.error(e);process.exit(1)});
