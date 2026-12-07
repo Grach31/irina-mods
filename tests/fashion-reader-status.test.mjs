@@ -9,7 +9,7 @@ const loadSource=html.slice(html.indexOf('async function loadFashion(force=false
 const renderSource=html.slice(html.indexOf('function fashionOrder('),html.indexOf('function fashionOpen('));
 const showSource=html.slice(html.indexOf('function showAllFashion()'),html.indexOf("$('fashionNewsRefresh').onclick"));
 function fixture(){
- let owner=true,fail=false,failRender=false,report={listed:2,loaded:1,unreadable:0,invalid:1},closed=false;
+ let owner=true,fail=false,failRender=false,skipPrivate=false,report={listed:2,loaded:1,unreadable:0,invalid:1},closed=false;
  const news={id:'private',url:'https://example.test/a',added_at:'2026-12-07',date:'2026-12-01',photos:[]};
  const older={id:'public',url:'https://example.test/b',added_at:'2026-12-04',date:'2026-12-04'};
  const recovered={id:'private2',url:'https://example.test/c',added_at:'2026-12-06',date:'2026-12-02',photos:[]};
@@ -24,12 +24,12 @@ function fixture(){
   fixtureModule:{createPrivateFashionReader:()=>reader},
   currentSpace:'fashion',fashionOpen:()=>{},editorialPublisher:null,
   fashionCategories:['Все','Российские','Коллаборации'],fashionDate:x=>x||'—',fashionSafeUrl:x=>x,
-  fashionCard:item=>{if(failRender)throw Error('render failure');return {id:item.id}},
+  fashionCard:item=>{if(failRender)throw Error('render failure');if(skipPrivate&&item===recovered)return null;return {id:item.id}},
   sameData:(a,b)=>JSON.stringify(a)===JSON.stringify(b),
   readJson:async()=>({edition_date:'2026-12-04',items:[older]}),
  });
  vm.runInContext(readSource+'\n'+loadSource+'\n'+renderSource+'\n'+showSource,context);
- return {context,$,news,older,recovered,report,fail:()=>fail=true,renderFail:value=>failRender=value,
+ return {context,$,news,older,recovered,report,fail:()=>fail=true,renderFail:value=>failRender=value,skipPrivate:value=>skipPrivate=value,
   signout:()=>{owner=false;context.resetPrivateFashion()},closed:()=>closed,
   items:()=>JSON.parse(vm.runInContext('JSON.stringify(fashionDigest.items)',context)),
   visible:()=>$('fashionList').children.map(x=>x.id)};
@@ -63,6 +63,21 @@ test('newly delivered news precedes older additions while publication dates stay
  assert.match(f.$('fashionPrivateStatus').textContent,/в списке: 0.*выбери «Все»/);
  vm.runInContext("fashionCategory='Все';fashionRender()",f.context);
  assert.deepEqual(f.visible(),['private','private2','public']);
+});
+test('all-filter render mismatch is incomplete and is retried with unchanged data',async()=>{
+ const f=fixture();f.report.loaded=2;f.report.invalid=0;
+ f.skipPrivate(true);
+ assert.equal(await f.context.loadFashion(true),false);
+ assert.deepEqual(f.visible(),['private','public']);
+ assert.match(f.$('fashionPrivateStatus').textContent,/прочитано 2 из 2.*в списке: 1.*Не удалось полностью отобразить ленту/);
+ f.skipPrivate(false);
+ assert.equal(await f.context.loadFashion(),true);
+ assert.deepEqual(f.visible(),['private','private2','public']);
+ assert.match(f.$('fashionPrivateStatus').textContent,/прочитано 2 из 2.*в списке: 2/);
+ assert.doesNotMatch(f.$('fashionPrivateStatus').textContent,/Не удалось полностью отобразить/);
+ vm.runInContext("fashionCategory='Российские';fashionRender()",f.context);
+ assert.equal(await f.context.loadFashion(true),true);
+ assert.doesNotMatch(f.$('fashionPrivateStatus').textContent,/Не удалось полностью отобразить/);
 });
 test('a failed render is reported and retried even when the data has not changed',async()=>{
  const f=fixture();f.report.loaded=2;f.report.invalid=0;
