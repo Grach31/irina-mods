@@ -61,15 +61,34 @@ class MySpaceReleaseTests(unittest.TestCase):
         self.assertIn('id="pullIndicator"', self.html)
         self.assertNotIn("TELEGRAM + SAFARI", self.html)
 
-    def test_moda_keeps_older_drafts_visible(self):
-        """Unpublished drafts must not disappear at midnight."""
+    def test_moda_preserves_older_publication_history(self):
+        """Keep decided legacy materials independently of their age."""
         builder = (ROOT / "scripts" / "build_miniapp_catalog.py").read_text(encoding="utf-8")
         self.assertNotIn("did.startswith(today", builder)
         self.assertNotIn("meta.get('status') != 'published' and", builder)
         for name in ("2026-11-13-allweneed-evening-edit",
                      "2026-11-13-mix-contrast-details",
-                     "2026-11-13-myspace-panel-test"):
+                     "2026-11-14-mix-knit-and-satin"):
             self.assertTrue((ROOT / "drafts" / (name + ".json")).is_file(), name)
+
+    def test_retired_public_drafts_removed_from_source(self):
+        # Only non-final public drafts selected by the release inventory.
+        for name in (
+            "2026-11-13-myspace-panel-test",
+            "2026-11-15-mix-knit-midi-and-bag",
+            "2026-11-15-sela-knit-and-scarf",
+            "2026-11-16-love-republic-grey-knit",
+            "2026-11-16-mix-cream-wool",
+            "2026-11-19-idol-grey-knit",
+            "2026-11-19-mix-chocolate-textures",
+            "2026-11-20-mix-friday-denim-and-knit",
+            "2026-11-21-mix-caramel-knit-and-denim",
+            "2026-11-23-extra-velvet-brown-02",
+            "2026-11-23-mix-angora-satin-city",
+            "2026-11-24-mix-milky-knit-tailoring",
+            "2026-11-25-mix-burgundy-midi-dublin",
+        ):
+            self.assertFalse((ROOT / "drafts" / (name + ".json")).exists(), name)
 
     def test_fashion_daily_has_no_publisher_allowlist(self):
         """Publisher domains must not silently hide editorial news."""
