@@ -937,7 +937,13 @@ function msLicenseLabel(value){
   'https://creativecommons.org/licenses/by/4.0/':'CC BY 4.0',
   'https://creativecommons.org/licenses/by-sa/4.0/':'CC BY-SA 4.0',
   'https://creativecommons.org/licenses/by-nc/4.0/':'CC BY-NC 4.0'};
- return known[value]||'Открытая лицензия';
+ return known[value]||value;
+}
+function privateAttribution(entry){
+ const values=[entry.author,entry.photographer,entry.credit,entry.license,entry.rights,
+  entry.private_use_basis?.template].filter(value=>typeof value==='string'&&value.trim());
+ if(typeof entry.rights_verified==='boolean')values.push(entry.rights_verified?'Права проверены GCC':'Права не подтверждены');
+ return [...new Set(values)].join(' · ');
 }
 function msHistoryFigure(photo,large){
  const figure=document.createElement('figure');figure.className=large?'myspace-history-photo large':'myspace-history-photo';
@@ -951,7 +957,7 @@ function msHistoryFigure(photo,large){
  }
  if(photo.source_url&&/^https:\/\//.test(photo.source_url)){
   const a=document.createElement('a');a.href=photo.source_url;a.target='_blank';a.rel='noopener noreferrer';
-  a.textContent='Источник: '+(photo.credit||'Архив');figure.append(a);
+  a.textContent=photo.credit?'Источник: '+photo.credit:'Источник фотографии';figure.append(a);
  }
  if(photo.license&&/^https:\/\//.test(photo.license)){
   const lic=document.createElement('a');lic.href=photo.license;lic.target='_blank';lic.rel='noopener noreferrer';
@@ -1066,6 +1072,16 @@ function msRenderEditorial(type,data){
     const gallery=document.createElement('div');gallery.className='myspace-history-more';
     (newsAlbum?historyPhotos.slice(1):historyPhotos).forEach(photo=>gallery.append(msHistoryFigure(newsAlbum?{...photo,caption:'',credit:'',source_url:''}:photo,true)));
     detail.append(gallery);
+   }
+   if(item.privatePreview){
+    const attribution=privateAttribution(item);
+    if(attribution)detail.append(msText('Сведения источника',attribution));
+    for(const photo of historyPhotos){
+     const extra=privateAttribution({author:photo.author,photographer:photo.photographer,rights:photo.rights,
+      rights_verified:photo.rights_verified,
+      license:typeof photo.license==='string'&&!/^https:\/\//.test(photo.license)?photo.license:null});
+     if(extra)detail.append(msText('Фотография',extra));
+    }
    }
    if(!newsAlbum)detail.append(msText('Тогда',item.then),msText('Сейчас',item.now));
   }
@@ -1403,7 +1419,7 @@ const fashionArt=(d,eager=false)=>{
  const preview=fashionSafeUrl(d.image_url||'');
  const source=local||preview;
  if(d.privatePhoto){
-  const credit=escapeHtml(String(d.image_credit)+' · фото к новости');
+  const credit=escapeHtml(d.image_credit?String(d.image_credit)+' · фото к новости':'Фото к новости');
   return '<div class="fashion-artwork" data-photo-credit="'+credit+'"><img data-private-fashion-photo="'+escapeHtml(d.privatePhoto)+'" alt="'+escapeHtml(String(d.image_alt||d.title||'Фото к новости'))+'" loading="'+(eager?'eager':'lazy')+'" decoding="async" referrerpolicy="no-referrer"><strong>'+label+'</strong><small>Загружаю фото…</small></div>';
  }
  const candidates=source?[{url:source,alt:d.image_alt||d.title||d.brand||'Фото к новости',credit:d.image_credit||d.image_source||d.source||'Источник'}]:[];
@@ -1573,6 +1589,18 @@ function fashionOpen(item){
  '<p class="fashion-rights">Подробный оригинальный пересказ на русском. Оригинальная публикация — по ссылке на источник.</p></div>';
  fashionWatchImages(card);
  const privateReader=privateFashionReader;
+ if(privateReader?.owns(item)){
+  const body=card.querySelector('.fashion-article-body');
+  const metadata=privateAttribution(item);
+  if(metadata)body.append(msText('Сведения источника',metadata));
+  for(const [index,photo] of item.photos.entries()){
+   const attribution=privateAttribution(photo);
+   const link=document.createElement('a');
+   link.className='source-link';link.href=photo.source_url;link.target='_blank';link.rel='noopener noreferrer';
+   link.textContent='Источник фото '+(index+1)+(attribution?' · '+attribution:'');
+   body.append(link);
+  }
+ }
  const photoSource=privateReader?.owns(item)?url=>{
   const selected=item.photos.find(photo=>photo.url===url&&photo.object);
   if(!selected)throw Error('editorial_photo_required');

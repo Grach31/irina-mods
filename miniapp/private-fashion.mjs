@@ -38,8 +38,10 @@ export function verifyFashionManifest(manifest,id){
  requireValue(Array.isArray(item.photos)&&item.photos.length<=10,'Invalid Fashion Daily gallery');
  const photos=item.photos.map(photo=>{
   requireValue(https(photo?.url)&&https(photo.source_url)&&item.sources.some(source=>source.url===photo.source_url)&&
-   text(photo.credit)&&text(photo.rights)&&typeof photo.caption==='string','Invalid Fashion Daily photo provenance');
-  const bound={url:photo.url,source_url:photo.source_url,credit:photo.credit,rights:photo.rights,alt:photo.caption};
+   typeof photo.caption==='string','Invalid Fashion Daily photo provenance');
+  const bound={url:photo.url,source_url:photo.source_url,credit:photo.credit,rights:photo.rights,
+   license:photo.license,author:photo.author,photographer:photo.photographer,
+   rights_verified:photo.rights_verified,alt:photo.caption};
   const copied=Object.hasOwn(photo,'object')||Object.hasOwn(photo,'sha256')||Object.hasOwn(photo,'bytes');
   if(copied){
    requireValue(typeof photo.sha256==='string'&&HASH.test(photo.sha256)&&
@@ -56,6 +58,8 @@ export function verifyFashionManifest(manifest,id){
  return {id,title:item.title,source_title:item.source_title,source:item.source,url:item.url,
   summary:item.summary,region:item.region,date:item.date,published_at:item.published_at,event_date:item.event_date,
   added_at:item.added_at,discovered_at:item.discovered_at,event_source_url:item.event_source_url,
+  credit:item.credit,license:item.license,author:item.author,photographer:item.photographer,rights:item.rights,
+  rights_verified:item.rights_verified??manifest.rights_verified,
   article_sections:item.article_sections,sources:item.sources,photos};
 }
 
