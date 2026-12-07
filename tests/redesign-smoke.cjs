@@ -211,7 +211,7 @@ async function verify(engine, browser, width) {
       await page.waitForFunction(()=>document.querySelector('#pending').textContent==='0'&&document.querySelector('#published').textContent==='1');
       assert.equal(await page.locator('#list .draft').count(),0);
       assert.equal(await page.locator('#filters,#modaCategories').count(),0);
-      await page.locator('#navPublished').click();
+      await page.locator('.stat').filter({has:page.locator('#published')}).click();
       await page.locator('#list .draft').first().waitFor();
       assert.equal(await page.locator('#list .draft').count(),1);
       assert.equal(await page.locator('#list .draft h3').textContent(),'Проверка макета');
@@ -223,7 +223,7 @@ async function verify(engine, browser, width) {
     if(entry==='Moda'){
       await page.locator('.draft').first().click();
       await page.locator('#detail.visible').waitFor();
-      await screenshot(page,engine,width,'06-moda-detail');await page.locator('#back').click();await page.locator('#navPending').click();
+      await screenshot(page,engine,width,'06-moda-detail');await page.locator('#back').click();await page.locator('.stat').filter({has:page.locator('#pending')}).click();
     }
     if(entry==='Fashion'){
       await page.locator('.fashion-story').first().click();
