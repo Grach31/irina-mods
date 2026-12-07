@@ -1381,7 +1381,7 @@ async function loadPrivateFashion(epoch){
  if(!mayReadPrivate())return [];
  try{
   if(!privateFashionReader){
-   const [module,client]=await Promise.all([msDeadline(()=>import('./private-fashion.mjs?v=20261206-fashion'),6000),authClient()]);
+   const [module,client]=await Promise.all([msDeadline(()=>import('./private-fashion.mjs?v=20261207-dates'),6000),authClient()]);
    if(epoch!==privateFashionEpoch||!mayReadPrivate())return [];
    privateFashionReader=module.createPrivateFashionReader(client,msDeadline);
   }
@@ -1573,6 +1573,16 @@ function fashionOpen(item){
  '<p class="fashion-rights">Подробный оригинальный пересказ на русском. Оригинальная публикация — по ссылке на источник.</p></div>';
  fashionWatchImages(card);
  const privateReader=privateFashionReader;
+ if(privateReader?.owns(item)){
+  card.querySelector('.byline').textContent=[item.category||'Мода',item.source].join(' / ');
+  const dates=['Публикация — '+fashionDate(item.date)];
+  if(item.announcement_date)dates.push('Объявление — '+fashionDate(item.announcement_date));
+  dates.push(item.event_date?'Событие — '+fashionDate(item.event_date):item.event_date_note);
+  const timing=document.createElement('p');
+  timing.className='byline';
+  timing.textContent=dates.join(' · ');
+  card.querySelector('h2').after(timing);
+ }
  const photoSource=privateReader?.owns(item)?url=>{
   const selected=item.photos.find(photo=>photo.url===url&&photo.object);
   if(!selected)throw Error('editorial_photo_required');
