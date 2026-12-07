@@ -563,6 +563,8 @@ body>nav.nav{display:none!important}
 <h1>Fashion Daily.</h1>
 <p class="fashion-lede">Главное из мира моды — на русском, с оригинальными источниками. Независимая редакционная подборка.</p>
 <div class="fashion-edition"><span id="fashionEdition">Получаю свежий выпуск…</span><span id="fashionCount">— новостей</span></div>
+<p id="fashionPrivateStatus" class="byline" role="status" hidden></p>
+<button type="button" class="fashion-photo-refresh" id="fashionNewsRefresh">Обновить новости</button>
 <button type="button" class="fashion-photo-refresh" id="fashionPhotosRefresh">Обновить фото</button>
 <div class="fashion-tags" id="fashionFilters"></div>
 <div id="fashionList" class="fashion-list"><div class="fashion-empty">Загружаю подборку…</div></div>
@@ -1380,31 +1382,70 @@ for(const btn of document.querySelectorAll('[data-finds-category]'))btn.onclick=
 };
 $('openModa').onclick=()=>showSpace('moda');
 $('openOura').onclick=()=>showSpace('oura');
-$('openFashion').onclick=()=>showSpace('fashion');
+$('openFashion').onclick=()=>{showAllFashion();showSpace('fashion')};
 $('fashionBack').onclick=()=>showSpace('hub');
 $('ouraBack').onclick=()=>msReturnOrHub();
 const escapeHtml=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 
 let fashionDigest=null,fashionCategory='Все',fashionSelected=null,fashionLoading=null;
-let publicFashion=null,privateFashionReader=null,privateFashionEpoch=0,privateFashionItems=[];
+let publicFashion=null,privateFashionReader=null,privateFashionEpoch=0,privateFashionItems=[],privateFashionReport=null;
+let fashionRenderFailed=false,privateFashionRendered=0;
+function fashionPrivateRenderIncomplete(){
+ const r=privateFashionReport;
+ return mayReadPrivate()&&fashionCategory==='Все'&&!!r&&!r.error&&privateFashionRendered!==r.loaded;
+}
+function fashionPrivateComplete(){
+ const r=privateFashionReport;
+ return !fashionRenderFailed&&!fashionPrivateRenderIncomplete()&&(!mayReadPrivate()||!!r&&!r.error&&r.loaded===r.listed&&!r.unreadable&&!r.invalid);
+}
+function updateFashionPrivateStatus(){
+ const status=$('fashionPrivateStatus');
+ status.hidden=!mayReadPrivate();
+ if(status.hidden){status.textContent='';return}
+ const r=privateFashionReport;
+ let message;
+ if(!r)message='Приватные новости: проверяем…';
+ else if(r.error){
+  message='Приватные новости не обновились: '+(r.error==='module'?'не удалось запустить модуль чтения':'не получен список или отчёт чтения')+
+   '. Сохранено в текущей сессии: '+privateFashionItems.length+'. Повтори обновление.';
+ }else{
+  message='Приватные новости: прочитано '+r.loaded+' из '+r.listed+
+   (r.unreadable?' · не прочитано: '+r.unreadable:'')+
+   (r.invalid?' · отклонено проверкой: '+r.invalid:'')+
+   ' · в списке: '+privateFashionRendered+
+   (fashionCategory!=='Все'?' · выбери «Все», чтобы увидеть полный список.':'');
+ }
+ status.textContent=message+((fashionRenderFailed||fashionPrivateRenderIncomplete())?' · Не удалось полностью отобразить ленту. Повтори обновление.':'');
+}
 function resetPrivateFashion(){
  privateFashionEpoch++;
  privateFashionReader?.close();
- privateFashionReader=null;privateFashionItems=[];fashionLoading=null;
+ privateFashionReader=null;privateFashionItems=[];privateFashionReport=null;fashionLoading=null;
+ fashionRenderFailed=false;privateFashionRendered=0;
+ $('fashionNewsRefresh').disabled=false;
  if(fashionDigest){fashionDigest=publicFashion;fashionRender()}
+ updateFashionPrivateStatus();
 }
 async function loadPrivateFashion(epoch){
  if(!mayReadPrivate())return [];
+ let stage='module';
  try{
   if(!privateFashionReader){
-   const [module,client]=await Promise.all([msDeadline(()=>import('./private-fashion.mjs?v=20261207-dates'),6000),authClient()]);
+   const [module,client]=await Promise.all([msDeadline(()=>import('./private-fashion.mjs?v=20261207-reader'),6000),authClient()]);
    if(epoch!==privateFashionEpoch||!mayReadPrivate())return [];
    privateFashionReader=module.createPrivateFashionReader(client,msDeadline);
   }
+  stage='list';
   const items=await privateFashionReader.load();
   if(epoch!==privateFashionEpoch||!mayReadPrivate())return [];
-  privateFashionItems=items;return items;
- }catch{return epoch===privateFashionEpoch&&mayReadPrivate()?privateFashionItems:[]}
+  const report=privateFashionReader.report();
+  if(!report)throw Error('Missing private Fashion Daily report');
+  privateFashionReport=report;privateFashionItems=items;return items;
+ }catch{
+  if(epoch!==privateFashionEpoch||!mayReadPrivate())return [];
+  privateFashionReport={error:stage};
+  return privateFashionItems;
+ }
 }
 const fashionCategories=['Все','Российские','Дома моды','Коллаборации','Кампании','Бизнес','Тренды','Архив'];
 const fashionSafeUrl=value=>{
@@ -1547,6 +1588,14 @@ function fashionRecoverImages(force=false){
   if(force||art.classList.contains('photo-unavailable'))img.dispatchEvent(new Event('myspace-photo-retry'));
  });
 }
+function showAllFashion(){
+ fashionCategory='Все';
+ if(fashionDigest){
+  try{fashionRender()}catch{updateFashionPrivateStatus()}
+ }
+ $('fashionSpace').scrollTop=0;
+}
+$('fashionNewsRefresh').onclick=()=>{showAllFashion();void loadFashion(true)};
 $('fashionPhotosRefresh').onclick=()=>fashionRecoverImages(true);
 window.addEventListener('online',()=>fashionRecoverImages());
 function fashionCard(item,eager=false){
@@ -1554,11 +1603,17 @@ function fashionCard(item,eager=false){
  if(!url||!item.title||!item.summary||!item.id)return null;
  const button=document.createElement('button');button.type='button';button.className='fashion-story';button.dataset.region=item.region||'world';
  const album=fashionAlbumPhotos(item);
- button.innerHTML=(album.length?fashionAlbumArt(item,album[0],eager):fashionArt(item,eager))+'<div class="fashion-story-body"><div class="fashion-story-meta">'+escapeHtml(item.category||'Мода')+' · '+escapeHtml(item.source||'Источник')+' · '+fashionDate(item.date)+'</div><h2>'+escapeHtml(item.title)+'</h2><p>'+escapeHtml(item.summary)+'</p><div class="fashion-story-more">Читать обзор →</div></div>';
+ const added=privateFashionReader?.owns(item)?' · Добавлено '+fashionDate(item.added_at):'';
+ button.innerHTML=(album.length?fashionAlbumArt(item,album[0],eager):fashionArt(item,eager))+'<div class="fashion-story-body"><div class="fashion-story-meta">'+escapeHtml(item.category||'Мода')+' · '+escapeHtml(item.source||'Источник')+' · '+fashionDate(item.date)+escapeHtml(added)+'</div><h2>'+escapeHtml(item.title)+'</h2><p>'+escapeHtml(item.summary)+'</p><div class="fashion-story-more">Читать обзор →</div></div>';
  fashionWatchImages(button);fashionWatchPrivate(button,item);button.onclick=()=>fashionOpen(item);
  return button;
 }
+function fashionOrder(a,b){
+ return String(b.added_at||b.date||'').localeCompare(String(a.added_at||a.date||''))||
+  String(b.published_at||b.date||'').localeCompare(String(a.published_at||a.date||''));
+}
 function fashionRender(){
+ fashionRenderFailed=true;privateFashionRendered=0;
  const list=$('fashionList'),filters=$('fashionFilters');filters.replaceChildren();list.replaceChildren();
  list.classList.remove('hidden');filters.classList.remove('hidden');$('fashionBack').textContent='← Все разделы';fashionSelected=null;
  $('fashionArticle').classList.add('hidden');$('fashionArticle').replaceChildren();
@@ -1567,10 +1622,15 @@ function fashionRender(){
  $('fashionCount').textContent=items.length+' материалов · '+items.filter(x=>x.region==='ru').length+' российских';
  const present=['Все','Российские',...fashionCategories.slice(2).filter(c=>items.some(x=>x.category===c))];
  present.forEach(cat=>{const b=document.createElement('button');b.type='button';b.textContent=cat;b.classList.toggle('active',cat===fashionCategory);b.onclick=()=>{fashionCategory=cat;fashionRender()};filters.appendChild(b)});
- const show=items.filter(x=>fashionCategory==='Все' || (fashionCategory==='Российские' ? x.region==='ru' : x.region!=='ru'&&x.category===fashionCategory)).sort((a,b)=>String(b.published_at||b.date||'').localeCompare(String(a.published_at||a.date||'')));
+ const show=items.filter(x=>fashionCategory==='Все' || (fashionCategory==='Российские' ? x.region==='ru' : x.region!=='ru'&&x.category===fashionCategory)).sort(fashionOrder);
 
- if(!show.length){list.innerHTML='<div class="fashion-empty">В этом разделе пока нет проверенных материалов.</div>';return}
- show.forEach((item,index)=>{const b=fashionCard(item,index<2);if(b)list.appendChild(b)});
+ if(!show.length)list.innerHTML='<div class="fashion-empty">В этом разделе пока нет проверенных материалов.</div>';
+ show.forEach((item,index)=>{
+  const b=fashionCard(item,index<2);
+  if(b){list.appendChild(b);if(privateFashionReader?.owns(item))privateFashionRendered++}
+ });
+ fashionRenderFailed=false;
+ updateFashionPrivateStatus();
 }
 function fashionOpen(item){
  fashionSelected=item;
@@ -1628,9 +1688,11 @@ $('fashionBack').onclick=()=>{
  showSpace('hub');
 };
 async function loadFashion(force=false){
- if(!force&&fashionDigest)return true;
+ if(!force&&fashionDigest&&fashionPrivateComplete())return true;
  if(fashionLoading)return fashionLoading;
  const epoch=privateFashionEpoch;
+ $('fashionNewsRefresh').disabled=true;
+ updateFashionPrivateStatus();
  fashionLoading=(async()=>{
   try{
    const [publicResult,privateItems]=await Promise.all([
@@ -1642,13 +1704,19 @@ async function loadFashion(force=false){
    const publicItems=publicFashion?.items||[],ids=new Set(publicItems.map(item=>item.id));
    const editionDate=[publicFashion?.edition_date,...privateItems.map(item=>item.added_at)].filter(Boolean).sort().at(-1);
    const d={...publicFashion,edition_date:editionDate,items:[...privateItems.filter(item=>!ids.has(item.id)),...publicItems]};
-   if(sameData(fashionDigest,d)){if(fashionSelected)editorialPublisher?.sync();return true}
+   if(sameData(fashionDigest,d)&&!fashionRenderFailed&&!fashionPrivateRenderIncomplete()){if(fashionSelected)editorialPublisher?.sync();return fashionPrivateComplete()}
    const selected=currentSpace==='fashion'&&!$('fashionArticle').classList.contains('hidden')?fashionSelected?.id:null;
    const top=$('fashionSpace').scrollTop;fashionDigest=d;fashionRender();
    if(selected){const item=d.items.find(x=>x.id===selected);if(item)fashionOpen(item)}
-   $('fashionSpace').scrollTop=top;return true;
+   $('fashionSpace').scrollTop=top;return fashionPrivateComplete();
   }catch(e){if(!fashionDigest)$('fashionList').innerHTML='<div class="fashion-empty">Не удалось загрузить выпуск. Проверь соединение и открой раздел ещё раз.</div>';return false}
-  finally{if(epoch===privateFashionEpoch)fashionLoading=null}
+  finally{
+   if(epoch===privateFashionEpoch){
+    fashionLoading=null;
+    $('fashionNewsRefresh').disabled=false;
+    updateFashionPrivateStatus();
+   }
+  }
  })();
  return fashionLoading;
 }
@@ -2360,7 +2428,7 @@ if('serviceWorker' in navigator&&location.protocol==='https:'){
 function refreshVisibleSpace(){
  if(document.hidden||!pwaSession)return;
  if(currentSpace==='moda')load();
- else if(currentSpace==='fashion')fashionRecoverImages();
+ else if(currentSpace==='fashion'){void loadFashion(true);fashionRecoverImages()}
  else refreshVisibleOura();
 }
 window.addEventListener('pageshow',event=>{if(event.persisted)refreshVisibleSpace()});
