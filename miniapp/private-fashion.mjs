@@ -123,7 +123,9 @@ export function createPrivateFashionReader(client,deadline){
       const item=await call(async signal=>{
        const raw=await bytes(await download(PREFIX+'/'+id+'/manifest.json',signal),MAX_MANIFEST);
        stage='validation';
-       return verifyFashionManifest(JSON.parse(new TextDecoder('utf-8',{fatal:true}).decode(raw)),id);
+       const item=verifyFashionManifest(JSON.parse(new TextDecoder('utf-8',{fatal:true}).decode(raw)),id);
+       stage='read';
+       return item;
       });
       if(scope.signal.aborted)return;
       owned.add(item);

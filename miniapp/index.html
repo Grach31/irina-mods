@@ -1382,12 +1382,7 @@ for(const btn of document.querySelectorAll('[data-finds-category]'))btn.onclick=
 };
 $('openModa').onclick=()=>showSpace('moda');
 $('openOura').onclick=()=>showSpace('oura');
-$('openFashion').onclick=()=>{
- fashionCategory='Все';
- if(fashionDigest)fashionRender();
- $('fashionSpace').scrollTop=0;
- showSpace('fashion');
-};
+$('openFashion').onclick=()=>{showAllFashion();showSpace('fashion')};
 $('fashionBack').onclick=()=>showSpace('hub');
 $('ouraBack').onclick=()=>msReturnOrHub();
 const escapeHtml=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
@@ -1407,7 +1402,7 @@ function updateFashionPrivateStatus(){
  let message;
  if(!r)message='Приватные новости: проверяем…';
  else if(r.error){
-  message='Приватные новости не обновились: '+(r.error==='module'?'не загрузился модуль чтения':'не получен список или отчёт чтения')+
+  message='Приватные новости не обновились: '+(r.error==='module'?'не удалось запустить модуль чтения':'не получен список или отчёт чтения')+
    '. Сохранено в текущей сессии: '+privateFashionItems.length+'. Повтори обновление.';
  }else{
   message='Приватные новости: прочитано '+r.loaded+' из '+r.listed+
@@ -1589,12 +1584,14 @@ function fashionRecoverImages(force=false){
   if(force||art.classList.contains('photo-unavailable'))img.dispatchEvent(new Event('myspace-photo-retry'));
  });
 }
-$('fashionNewsRefresh').onclick=()=>{
+function showAllFashion(){
  fashionCategory='Все';
- if(fashionDigest)fashionRender();
+ if(fashionDigest){
+  try{fashionRender()}catch{updateFashionPrivateStatus()}
+ }
  $('fashionSpace').scrollTop=0;
- void loadFashion(true);
-};
+}
+$('fashionNewsRefresh').onclick=()=>{showAllFashion();void loadFashion(true)};
 $('fashionPhotosRefresh').onclick=()=>fashionRecoverImages(true);
 window.addEventListener('online',()=>fashionRecoverImages());
 function fashionCard(item,eager=false){

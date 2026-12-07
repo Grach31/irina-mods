@@ -7,6 +7,7 @@ const readSource=html.slice(html.indexOf("let fashionDigest=null"),html.indexOf(
  .replace("import('./private-fashion.mjs?v=20261207-reader')","Promise.resolve(fixtureModule)");
 const loadSource=html.slice(html.indexOf('async function loadFashion(force=false)'),html.indexOf('\nconst strip='));
 const renderSource=html.slice(html.indexOf('function fashionOrder('),html.indexOf('function fashionOpen('));
+const showSource=html.slice(html.indexOf('function showAllFashion()'),html.indexOf("$('fashionNewsRefresh').onclick"));
 function fixture(){
  let owner=true,fail=false,failRender=false,report={listed:2,loaded:1,unreadable:0,invalid:1},closed=false;
  const news={id:'private',url:'https://example.test/a',added_at:'2026-12-07',date:'2026-12-01',photos:[]};
@@ -27,7 +28,7 @@ function fixture(){
   sameData:(a,b)=>JSON.stringify(a)===JSON.stringify(b),
   readJson:async()=>({edition_date:'2026-12-04',items:[older]}),
  });
- vm.runInContext(readSource+'\n'+loadSource+'\n'+renderSource,context);
+ vm.runInContext(readSource+'\n'+loadSource+'\n'+renderSource+'\n'+showSource,context);
  return {context,$,news,older,recovered,report,fail:()=>fail=true,renderFail:value=>failRender=value,
   signout:()=>{owner=false;context.resetPrivateFashion()},closed:()=>closed,
   items:()=>JSON.parse(vm.runInContext('JSON.stringify(fashionDigest.items)',context)),
@@ -68,7 +69,9 @@ test('a failed render is reported and retried even when the data has not changed
  f.renderFail(true);
  assert.equal(await f.context.loadFashion(true),false);
  assert.match(f.$('fashionPrivateStatus').textContent,/Не удалось полностью отобразить ленту/);
+ assert.doesNotThrow(()=>f.context.showAllFashion(),'a render error must not block opening or retrying');
  f.renderFail(false);
+ f.context.showAllFashion();
  assert.equal(await f.context.loadFashion(true),true);
  assert.deepEqual(f.visible(),['private','private2','public']);
  assert.doesNotMatch(f.$('fashionPrivateStatus').textContent,/Не удалось полностью отобразить/);
