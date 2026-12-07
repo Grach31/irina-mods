@@ -31,24 +31,26 @@ async function bounded(response:Response,limit:number){
  return bytes;
 }
 
-export async function approvedPrivateFashion(id:string,approvals:string|undefined,object:(path:string)=>Promise<Response>){
+export async function ownerPrivateFashion(id:string,approvals:string|undefined,object:(path:string)=>Promise<Response>){
  need(ID.test(id));
  let approved:unknown;
  try{const data=JSON.parse(approvals||'{}');approved=data&&Object.hasOwn(data,id)?data[id]:undefined}catch{}
- need(typeof approved==='string'&&HASH.test(approved),'fashion_publication_approval_required');
+ const photosApproved=typeof approved==='string'&&HASH.test(approved);
  const root='fashion-daily/'+id+'/';
  const raw=await bounded(await object(root+'manifest.json'),512000);
- need(await hash(raw)===approved,'editorial_changed');
+ const manifestHash=await hash(raw);
+ if(photosApproved)need(manifestHash===approved,'editorial_changed');
  const manifest=JSON.parse(new TextDecoder('utf-8',{fatal:true}).decode(raw));
  need(manifest?.schema_version===1&&manifest.mode==='private_fashion_daily'&&manifest.id===id&&
   manifest.publication_allowed===false&&manifest.publication_status==='unpublished');
  const item=manifest.item;
  need(item?.id===id&&typeof item.title==='string'&&item.title.trim()&&typeof item.summary==='string'&&item.summary.trim());
- need(Array.isArray(item.photos)&&item.photos.length>0&&item.photos.length<=10,'editorial_photo_required');
+ need(Array.isArray(item.photos)&&item.photos.length<=10,'editorial_photo_required');
+ const textOnly=!photosApproved||item.photos.length===0;
  const source=link(item.url);
  const links=new Set([source,...(Array.isArray(item.sources)?item.sources.map((row:any)=>link(row.url)):[])]);
  const byUrl=new Map<string,{object:string,sha256:string,bytes:number}>();
- const photos=item.photos.map((row:any)=>{
+ const photos=(textOnly?[]:item.photos).map((row:any)=>{
   const url=link(row.url),source=link(row.source_url);
   need(links.has(source)&&typeof row.credit==='string'&&row.credit.trim(),'editorial_photo_required');
   need(typeof row.sha256==='string'&&HASH.test(row.sha256)&&row.object===root+row.sha256+'.jpg'&&
@@ -61,7 +63,7 @@ export async function approvedPrivateFashion(id:string,approvals:string|undefine
  const paragraphs=Array.isArray(item.article_sections)?item.article_sections.flatMap((section:any)=>
   Array.isArray(section?.paragraphs)?section.paragraphs.filter((v:unknown)=>typeof v==='string'):[]):[];
  const telegram_text=[item.title,item.summary,...paragraphs].join('\n\n');
- return {item:{id,title:item.title,summary:item.summary,source:item.source,url:source,photos,telegram_text,approval_sha256:approved},
+ return {item:{id,title:item.title,summary:item.summary,source:item.source,url:source,photos,telegram_text,approval_sha256:manifestHash},textOnly,
   mediaFetcher:async(input:URL|RequestInfo)=>{
    const photo=byUrl.get(String(input));if(!photo)return new Response(null,{status:404});
    const bytes=await bounded(await object(photo.object),photo.bytes);

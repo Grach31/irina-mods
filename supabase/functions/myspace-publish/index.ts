@@ -1,6 +1,6 @@
 import {TelegramRejected,validateCaption,publicationMedia,downloadPublicationPhotos,convertPublicationWebp,telegramRejection} from './core.ts';
 import {editorialFiles,handleEditorial,isPrivateFashionId} from './editorial.ts';
-import {approvedPrivateFashion} from './private-fashion-publish.ts';
+import {ownerPrivateFashion} from './private-fashion-publish.ts';
 import {handlePrivateModa,PRIVATE_MODA_ACTIONS} from './private-moda.ts';
 const enc=new TextEncoder();
 const b64=(v:string)=>Uint8Array.from(atob(v.replace(/-/g,"+").replace(/_/g,"/").padEnd(Math.ceil(v.length/4)*4,"=")),x=>x.charCodeAt(0));
@@ -73,7 +73,7 @@ Deno.serve(async req=>{
   const includePrivateFashion=moderatorId==='880098519';
   if(privateEdition&&!includePrivateFashion)return respond({error:'unauthorized'},403);
   const context={...editorialContext,includePrivateFashion,privateFashion:privateEdition?(cardId:string)=>
-    approvedPrivateFashion(cardId,Deno.env.get('MYSPACE_FASHION_PUBLICATION_APPROVALS'),privateModaObject):undefined};
+    ownerPrivateFashion(cardId,Deno.env.get('MYSPACE_FASHION_PUBLICATION_APPROVALS'),privateModaObject):undefined};
   const result=await handleEditorial(b,context);return respond(result.body,result.status);
  }
  if(PRIVATE_MODA_ACTIONS.includes(action)){const result=await handlePrivateModa(b,privateModaContext(),moderatorId);return respond(result.body,result.status)}

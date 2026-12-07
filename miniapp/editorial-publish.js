@@ -63,7 +63,7 @@ class MySpaceEditorialPublisher {
     this.preview.append(card);
    }
    this.editor.value=data.text;this.editor.hidden=space!=='fashion';this.update.hidden=space!=='fashion';
-   this.message.textContent=data.status==='published'?'Этот материал уже опубликован.':data.status==='uncertain'?'Результат отправки требует ручной проверки.':data.parts.length>1?'Будет отправлено частей: '+data.parts.length+'. Полный текст сохранён.':'Фото и подпись готовы к отправке.';
+   this.message.textContent=data.status==='published'?'Этот материал уже опубликован.':data.status==='uncertain'?'Результат отправки требует ручной проверки.':data.publication_mode==='text'?'Готов текст без фотографий. Отправка только после подтверждения.':data.parts.length>1?'Будет отправлено частей: '+data.parts.length+'. Полный текст сохранён.':'Фото и подпись готовы к отправке.';
    this.confirm.disabled=['published','publishing','uncertain'].includes(data.status);
    this.confirm.textContent=data.next_part>0?'Подтвердить продолжение публикации':'Подтвердить и опубликовать';
    if(data.status==='failed'&&data.next_part>0)this.message.textContent='Уже отправлено частей: '+data.next_part+'. Будут отправлены только оставшиеся.';
