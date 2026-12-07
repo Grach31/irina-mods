@@ -1390,9 +1390,13 @@ const escapeHtml=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;'
 let fashionDigest=null,fashionCategory='Все',fashionSelected=null,fashionLoading=null;
 let publicFashion=null,privateFashionReader=null,privateFashionEpoch=0,privateFashionItems=[],privateFashionReport=null;
 let fashionRenderFailed=false,privateFashionRendered=0;
+function fashionPrivateRenderIncomplete(){
+ const r=privateFashionReport;
+ return mayReadPrivate()&&fashionCategory==='Все'&&!!r&&!r.error&&privateFashionRendered!==r.loaded;
+}
 function fashionPrivateComplete(){
  const r=privateFashionReport;
- return !fashionRenderFailed&&(!mayReadPrivate()||!!r&&!r.error&&r.loaded===r.listed&&!r.unreadable&&!r.invalid);
+ return !fashionRenderFailed&&!fashionPrivateRenderIncomplete()&&(!mayReadPrivate()||!!r&&!r.error&&r.loaded===r.listed&&!r.unreadable&&!r.invalid);
 }
 function updateFashionPrivateStatus(){
  const status=$('fashionPrivateStatus');
@@ -1411,7 +1415,7 @@ function updateFashionPrivateStatus(){
    ' · в списке: '+privateFashionRendered+
    (fashionCategory!=='Все'?' · выбери «Все», чтобы увидеть полный список.':'');
  }
- status.textContent=message+(fashionRenderFailed?' · Не удалось полностью отобразить ленту. Повтори обновление.':'');
+ status.textContent=message+((fashionRenderFailed||fashionPrivateRenderIncomplete())?' · Не удалось полностью отобразить ленту. Повтори обновление.':'');
 }
 function resetPrivateFashion(){
  privateFashionEpoch++;
@@ -1684,7 +1688,7 @@ $('fashionBack').onclick=()=>{
  showSpace('hub');
 };
 async function loadFashion(force=false){
- if(!force&&fashionDigest)return true;
+ if(!force&&fashionDigest&&fashionPrivateComplete())return true;
  if(fashionLoading)return fashionLoading;
  const epoch=privateFashionEpoch;
  $('fashionNewsRefresh').disabled=true;
@@ -1700,7 +1704,7 @@ async function loadFashion(force=false){
    const publicItems=publicFashion?.items||[],ids=new Set(publicItems.map(item=>item.id));
    const editionDate=[publicFashion?.edition_date,...privateItems.map(item=>item.added_at)].filter(Boolean).sort().at(-1);
    const d={...publicFashion,edition_date:editionDate,items:[...privateItems.filter(item=>!ids.has(item.id)),...publicItems]};
-   if(sameData(fashionDigest,d)&&!fashionRenderFailed){if(fashionSelected)editorialPublisher?.sync();return fashionPrivateComplete()}
+   if(sameData(fashionDigest,d)&&!fashionRenderFailed&&!fashionPrivateRenderIncomplete()){if(fashionSelected)editorialPublisher?.sync();return fashionPrivateComplete()}
    const selected=currentSpace==='fashion'&&!$('fashionArticle').classList.contains('hidden')?fashionSelected?.id:null;
    const top=$('fashionSpace').scrollTop;fashionDigest=d;fashionRender();
    if(selected){const item=d.items.find(x=>x.id===selected);if(item)fashionOpen(item)}
