@@ -2,7 +2,7 @@
 // The public style-time-machine.json catalog is read separately and never written.
 const BUCKET='myspace-moda-drafts',PREFIX='history',MAX=5000000;
 const ID=/^[a-z0-9][a-z0-9-]{2,95}$/,HASH=/^[a-f0-9]{64}$/,CONTROL=/[\x00-\x1f\x7f]/;
-const MODE='private_history',TEXT_FIELDS={title:300,period:300,description:12000,then:12000,now:12000,category:300,archive:300,place:300,photographer:300};
+const MODE='private_history',TEXT_FIELDS={title:300,period:300,description:12000,then:12000,now:12000,category:300,archive:300,place:300};
 const need=(ok,msg)=>{if(!ok)throw Error(msg)};
 const digest=async bytes=>Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',bytes)),n=>n.toString(16).padStart(2,'0')).join('');
 const object=(id,name)=>PREFIX+'/'+id+'/'+name;
@@ -24,7 +24,7 @@ const eventDate=value=>{
 
 export function validateHistoryManifest(m,id){
  need(m&&m.schema_version===1&&m.mode===MODE&&m.id===id&&ID.test(id),'Invalid private history manifest');
- need(m.publication_allowed===false&&m.publication_status==='unpublished'&&m.rights_verified===true,'Invalid private history state');
+ need(m.publication_allowed===false&&m.publication_status==='unpublished','Invalid private history state');
  for(const [name,limit] of Object.entries(TEXT_FIELDS))need(typeof m[name]==='string'&&m[name].length>0&&m[name].length<=limit&&!CONTROL.test(m[name]),'Invalid private history text');
  need(Number.isInteger(m.year)&&m.year>=1&&m.year<=9999,'Invalid private history year');
  need(m.photo_year===null||(Number.isInteger(m.photo_year)&&m.photo_year>=1&&m.photo_year<=9999),'Invalid private history photo year');
@@ -35,7 +35,7 @@ export function validateHistoryManifest(m,id){
  let captions=0;
  for(const photo of m.photos){
   need(photo&&https(photo.url)&&typeof photo.caption==='string'&&photo.caption.length>0&&photo.caption.length<=500&&
-   https(photo.source_url)&&typeof photo.credit==='string'&&photo.credit.length>0&&photo.credit.length<=300&&https(photo.license),'Invalid private history photo');
+   https(photo.source_url),'Invalid private history photo');
   captions+=photo.caption.length;
  }
  need(captions<=4000,'Private history captions too long');
@@ -44,7 +44,6 @@ export function validateHistoryManifest(m,id){
   Number.isInteger(m.original_width)&&m.original_width>0&&m.original_width<=20000&&
   Number.isInteger(m.original_height)&&m.original_height>0&&m.original_height<=20000&&
   Number.isInteger(m.original_bytes)&&m.original_bytes>0&&m.original_bytes<=MAX&&
-  https(m.license)&&typeof m.credit==='string'&&m.credit.length>0&&
   HASH.test(m.evidence_sha256||'')&&HASH.test(m.card_sha256||'')&&
   typeof m.collected_at==='string'&&m.collected_at.length>0&&m.collected_at.length<=40&&
   date(m.added_at)&&m.added_at_source==='archive_catalog','Invalid private history original binding');
@@ -76,6 +75,8 @@ export function createPrivateHistoryReader(client,deadline){
     description:manifest.description,then:manifest.then,now:manifest.now,category:manifest.category,
     source_url:manifest.source_url,photos:manifest.photos,event_date:manifest.event_date,archive:manifest.archive,
     archive_id:manifest.archive_id,place:manifest.place,photographer:manifest.photographer,photo_year:manifest.photo_year,
+    credit:manifest.credit,license:manifest.license,author:manifest.author,rights:manifest.rights,
+    rights_verified:manifest.rights_verified,private_use_basis:manifest.private_use_basis,
     added_at:manifest.added_at,added_at_source:manifest.added_at_source,
     revision:await digest(raw),privatePreview:true,privateOriginal:original};
   }));
