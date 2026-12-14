@@ -49,3 +49,43 @@ test('a live projection must refuse fixture receipts and drafts',async()=>{
     groups:[{scope,rows:[{status:'fixture_confirmed',draft:{}}]}]})});
   assert.equal((await selectRequest(request('history'),{},auth)).status,409);
 });
+
+test('server expiry is immutable and pending pages rotate independently with a finite retry budget', async()=>{
+  const {dispatch} = await import('./scoped-peer.mjs');
+  const submit = (body,now,uid='alice',action='submit') =>
+    dispatch({op:'request',action,body,now,auth:'Bearer '+uid});
+  const list = (now,uid='alice',limit=4) => dispatch({op:'list',pending:true,uid,now,limit});
+  const {data} = await submit(raw,10);
+  const [path] = await list(10);
+  const initial = await dispatch({op:'read',path,now:10});
+  assert.equal(initial.issued,10);
+  assert.equal(initial.expires,310);
+  const receipt = {input_path:path,sha256:data.sha256,request_id:data.request_id,
+    status:'queued',job_id:'a'.repeat(64),offline:true};
+  const ack = now => dispatch({op:'ack',uid:'alice',path,now,receipt});
+  await assert.rejects(ack(11), /lost/);
+  const saved = await submit(raw,12,'alice','receipt');
+  assert.equal(saved.data.job_id,receipt.job_id);
+  assert.deepEqual(await submit(raw,310),saved);
+  await assert.rejects(ack(310), /refused/);
+  assert.deepEqual(await list(310),[]);
+  assert.deepEqual(await dispatch({op:'read',path,now:311}),initial);
+  assert.deepEqual(await submit(raw,311,'alice','receipt'),saved);
+
+  const expected=[];
+  for(const ch of 'bcdef0'){
+    const id=ch.repeat(32);
+    assert.equal((await submit(encodeRequest({...packet,request_id:id}),312)).status,200);
+    expected.push('select-input/alice/'+id+'.json');
+  }
+  await submit(raw,312,'bob');
+  await assert.rejects(list(313,'alice',5), /refused/);
+  const pages=[];
+  for(let i=0;i<7;i++)pages.push(await list(313+i));
+  assert.deepEqual(pages[0],expected.slice(0,4));
+  assert.deepEqual(pages[1],[...expected.slice(4),...expected.slice(0,2)]);
+  assert.deepEqual(pages.flat(),[...expected,...expected,...expected]);
+  assert.deepEqual(pages.at(-1),[]);
+  assert.deepEqual(await list(321,'bob'),[path.replace('/alice/','/bob/')]);
+  assert.equal(await dispatch({op:'count'}),8);
+});
