@@ -1,4 +1,4 @@
-// The PWA user token is sent only to Auth. The server role is scoped to one participant.
+// Auth facts use the current user for both Auth and RPC. No server key is used in this mode.
 // The role issuer and Data API must independently verify the signed capability and membership.
 const sha = async bytes => Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',bytes)),
   b=>b.toString(16).padStart(2,'0')).join('');
@@ -15,15 +15,20 @@ export function selectVerifier(request, env) {
     const {subject,node,expires,namespace,publishable,token}=config;
     const origin=env.get('SUPABASE_URL');
     const offline=namespace==='select-pilot';
+    const facts=config.access==='auth_facts';
+    need(config.access===undefined||(facts&&!offline&&token===undefined&&subject!==node));
     need((namespace==='select-private'||(offline&&new URL(request.url).hostname==='127.0.0.1')) &&
       /^https:\/\/[a-z0-9]{20}\.supabase\.co$/.test(origin) && config.host===new URL(origin).hostname &&
       typeof publishable==='string' && /^sb_publishable_[a-zA-Z0-9_-]{20,128}$/.test(publishable) && id(node) && id(subject) &&
-      Number.isSafeInteger(expires) && expires*1000>Date.now() && typeof token==='string' &&
-      token.length<=8192 && /^eyJ[\w-]+\.[\w-]+\.[\w-]+$/.test(token));
-    // Structural rejection only. A decoded JWT never authenticates a person or SQL role.
-    const claims=JSON.parse(atob(token.split('.')[1].replace(/-/g,'+').replace(/_/g,'/')));
-    need(claims.role==='select_p' && claims.iss===origin+'/auth/v1' && claims.sub===subject &&
-      claims.select_node===node && Number.isSafeInteger(claims.exp) && claims.exp>=expires);
+      Number.isSafeInteger(expires) && expires*1000>Date.now());
+    if(!facts){
+      need(typeof token==='string' &&
+        token.length<=8192 && /^eyJ[\w-]+\.[\w-]+\.[\w-]+$/.test(token));
+      // Structural rejection only. A decoded JWT never authenticates a person or SQL role.
+      const claims=JSON.parse(atob(token.split('.')[1].replace(/-/g,'+').replace(/_/g,'/')));
+      need(claims.role==='select_p' && claims.iss===origin+'/auth/v1' && claims.sub===subject &&
+        claims.select_node===node && Number.isSafeInteger(claims.exp) && claims.exp>=expires);
+    }
 
     async function read(path,bearer,body){
       need(Date.now()<expires*1000);
@@ -47,15 +52,18 @@ export function selectVerifier(request, env) {
       }finally{await reader.cancel();}
       return JSON.parse(text+decoder.decode());
     }
-    async function operation(op,data={}){
-      const reply=await read('/rest/v1/rpc/select_p_v2',token,{q:{uid:subject,node,namespace,op,...data}});
-      need(reply.uid===subject && reply.node===node && reply.namespace===namespace && reply.op===op);
-      return reply.value;
-    }
     return async userToken=>{
       need(userToken.length<=12288 && userToken!==token);
       const user=await read('/auth/v1/user',userToken);
       need(user.id===subject && user.is_anonymous===false && user.app_metadata?.select_channel==='v2');
+      async function operation(op,data={}){
+        const q={uid:subject,node,namespace,op,...data};
+        if(facts)q.side='p';
+        const reply=await read(facts?'/rest/v1/rpc/select_facts_v2':'/rest/v1/rpc/select_p_v2',
+          facts?userToken:token,{q});
+        need(reply.uid===subject && reply.node===node && reply.namespace===namespace && reply.op===op);
+        return reply.value;
+      }
       need(await operation('subject')===subject);
       return {subject,offline,expires:expires*1000,access:'select:own',
         put:async(id,bytes)=>operation('put',{id,body:new TextDecoder('utf-8',{fatal:true}).decode(bytes),sha256:await sha(bytes)}),
