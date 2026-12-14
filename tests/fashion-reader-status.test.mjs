@@ -4,7 +4,7 @@ import {readFileSync} from 'node:fs';
 import vm from 'node:vm';
 const html=readFileSync(new URL('../miniapp/index.html',import.meta.url),'utf8');
 const readSource=html.slice(html.indexOf("let fashionDigest=null"),html.indexOf("const fashionSafeUrl="))
- .replace("import('./private-fashion.mjs?v=20261207-reader')","Promise.resolve(fixtureModule)");
+ .replace("import('./private-fashion.mjs?v=20261214-publication')","Promise.resolve(fixtureModule)");
 const loadSource=html.slice(html.indexOf('async function loadFashion(force=false)'),html.indexOf('\nconst strip='));
 const renderSource=html.slice(html.indexOf('function fashionOrder('),html.indexOf('function fashionOpen('));
 const showSource=html.slice(html.indexOf('function showAllFashion()'),html.indexOf("$('fashionNewsRefresh').onclick"));
@@ -62,6 +62,19 @@ test('newly delivered news precedes older additions while publication dates stay
  assert.match(f.$('fashionPrivateStatus').textContent,/в списке: 2/);
  f.context.showAllFashion();
  assert.deepEqual(f.visible(),['private','private2','public']);
+});
+test('undated cards keep addition order, survive refresh and disappear on signout',async()=>{
+ const f=fixture();
+ f.report.loaded=2;f.report.invalid=0;
+ Object.assign(f.news,{date:null,published_at:null});
+ assert.equal(await f.context.loadFashion(true),true);
+ assert.deepEqual(f.visible(),['private','private2','public']);
+ f.recovered.added_at=f.news.added_at;
+ f.context.showAllFashion();
+ assert.deepEqual(f.visible(),['private2','private','public']);
+ assert.equal(f.news.date,null);
+ f.signout();
+ assert.deepEqual(f.visible(),['public']);
 });
 test('unfiltered render mismatch is incomplete and is retried with unchanged data',async()=>{
  const f=fixture();f.report.loaded=2;f.report.invalid=0;

@@ -16,10 +16,16 @@ export async function ownerPrivateFashion(id:string,approvals:string|undefined,o
  const manifestHash=await hashObject(raw);
  if(approved)need(manifestHash===approved,'editorial_changed');
  const manifest=JSON.parse(new TextDecoder('utf-8',{fatal:true}).decode(raw));
- need(manifest?.schema_version===1&&manifest.mode==='private_fashion_daily'&&manifest.id===id&&
+ need([1,2].includes(manifest?.schema_version)&&manifest.mode==='private_fashion_daily'&&manifest.id===id&&
   manifest.publication_allowed===false&&manifest.publication_status==='unpublished');
  const item=manifest.item;
  need(item?.id===id&&typeof item.title==='string'&&item.title.trim()&&typeof item.summary==='string'&&item.summary.trim());
+ if(manifest.schema_version===2){
+  need(item.date===null&&item.published_at===null&&Array.isArray(item.sources)&&
+   item.added_at===id.slice(3,13)&&typeof item.discovered_at==='string'&&Number.isFinite(Date.parse(item.discovered_at)));
+  const primary=item.sources.filter((row:any)=>row?.url===item.url);
+  need(primary.length===1&&primary[0].date===null);
+ }
  need(Array.isArray(item.photos)&&item.photos.length<=10,'editorial_photo_required');
  const textOnly=!approved||item.photos.length===0;
  const source=link(item.url);

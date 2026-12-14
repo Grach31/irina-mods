@@ -313,3 +313,36 @@ test('owner can confirm private Fashion text without waiting for photo approval'
  assert.deepEqual(f.get().sends,['sendMessage']);
  assert.deepEqual(f.get().messages[0].link_preview_options,{is_disabled:true});
 });
+
+test('unknown publication keeps manual Fashion preview, exact approval and duplicate protection',async()=>{
+ const id='fd-2026-12-06-'+'c'.repeat(64),root='fashion-daily/'+id+'/';
+ const digest=raw=>createHash('sha256').update(raw).digest('hex');
+ const jpeg=Buffer.from([255,216,255,...Array(197).fill(9)]);
+ const key=digest(jpeg),object=root+key+'.jpg';
+ const draft={schema_version:2,mode:'private_fashion_daily',id,publication_allowed:false,
+  publication_status:'unpublished',item:{id,title:news.title,summary:news.summary,source:news.source,url:news.url,
+   date:null,published_at:null,added_at:'2026-12-06',discovered_at:'2026-12-06T09:30:00+03:00',
+   sources:[{url:news.url,date:null}],
+   photos:[{url:photo,credit:'Photographer',source_url:news.url,object,sha256:key,bytes:jpeg.length}]}};
+ let raw=Buffer.from(JSON.stringify(draft)),approval;
+ const f=fixture({item:{id},privateFashion:cardId=>ownerPrivateFashion(cardId,approval,
+  async path=>new Response(path===object?jpeg:raw))});
+ const text=await f.call('editorial_preview');
+ assert.equal(text.body.publication_mode,'text');
+ assert(text.body.html.includes(news.url));
+ assert.deepEqual(f.get().sends,[]);
+ approval=JSON.stringify({[id]:digest(raw)});
+ const preview=await f.call('editorial_preview');
+ assert.equal(preview.status,200);
+ assert(preview.body.plain.includes('Photographer'));
+ assert.deepEqual(f.get().sends,[]);
+ const saved=raw;
+ draft.item.date='2026-12-06';raw=Buffer.from(JSON.stringify(draft));
+ assert.equal((await f.call('editorial_preview')).body.error,'editorial_changed');
+ approval=undefined;
+ assert.equal((await f.call('editorial_preview')).body.error,'editorial_unavailable');
+ raw=saved;approval=JSON.stringify({[id]:digest(raw)});
+ assert.equal((await f.call('editorial_publish',{revision:preview.body.revision})).body.status,'published');
+ assert.equal((await f.call('editorial_publish',{revision:preview.body.revision})).body.error,'already_published');
+ assert.deepEqual(f.get().sends,['sendPhoto']);
+});
