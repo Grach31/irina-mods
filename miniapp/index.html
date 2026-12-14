@@ -676,7 +676,7 @@ function revokeSelect(){
  else{resetSelect();if(currentSpace==='select')showSpace('hub')}
 }
 async function activateScopedSession(session){
- if(session?.user?.id===ownerId)return activatePasswordSession(session);
+ if(session?.user?.id===ownerId)return false;
  const access=await scopedSelect(session);
  if(!access||pwaSession)return false;
  selectOnly=true;selectUid=session.user.id;selectProfile=access.profile;selectStand=access.api;
@@ -720,7 +720,8 @@ async function restorePwaSession(){
   if(!hasSession)return;
   const session=await authSession();
   if(!session)return;
-  restored=await activateScopedSession(session);
+  if(session.user?.id===ownerId)restored=await activatePasswordSession(session);
+  else restored=await activateScopedSession(session);
   if(!restored&&session.user?.id!==ownerId){
    const client=await authClient();await msDeadline(()=>client.auth.signOut({scope:'local'}));return;
   }
@@ -742,7 +743,9 @@ $('pwaClaim').onclick=async()=>{
   const client=await authClient();
   const result=await msDeadline(()=>client.auth.signInWithPassword({email,password}));
   if(result.error)throw result.error;
-  if(!await activateScopedSession(result.data.session)){await msDeadline(()=>client.auth.signOut({scope:'local'}));throw Error('Аккаунт не имеет прав владельца.')}
+  const session=result.data.session;
+  const accepted=session?.user?.id===ownerId ? await activatePasswordSession(session) : await activateScopedSession(session);
+  if(!accepted){await msDeadline(()=>client.auth.signOut({scope:'local'}));throw Error('Аккаунт не имеет прав владельца.')}
   $('pwaCode').value='';$('pwaLoginStatus').textContent='';startAuthenticatedSpace();
  }catch(e){const msg=String(e?.message||'');$('pwaLoginStatus').textContent=/invalid login credentials/i.test(msg)?'Неверная почта или пароль. Проверь регистр пароля.':/email not confirmed/i.test(msg)?'Подтверди электронную почту в Supabase.':/Аккаунт не имеет прав владельца/.test(msg)?'Этот аккаунт не имеет доступа владельца.':'Ошибка входа: '+(msg||'проверь соединение.')}
  finally{$('pwaClaim').disabled=false}
