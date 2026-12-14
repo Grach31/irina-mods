@@ -152,3 +152,57 @@ test('reports unreadable and invalid cards separately without hiding verified te
  reader.close();
  assert.equal(reader.report(),null);
 });
+
+test('only v2 can carry an explicitly unknown publication bound to its primary source',()=>{
+ const v2=structuredClone(manifest);
+ v2.schema_version=2;
+ v2.item.date=v2.item.published_at=v2.item.sources[0].date=null;
+ const card=verifyFashionManifest(v2,id);
+ assert.equal(card.date,null);
+ assert.equal(card.published_at,null);
+ assert.equal(card.discovered_at,manifest.item.discovered_at);
+ assert.equal(card.added_at,manifest.item.added_at);
+ for(const change of [
+  m=>m.schema_version=1,m=>m.schema_version=3,m=>delete m.item.date,m=>delete m.item.published_at,
+  m=>m.item.published_at=m.item.discovered_at,m=>m.item.date=m.item.added_at,
+  m=>m.item.sources[0].date=m.item.added_at,m=>m.item.sources.push({...m.item.sources[0]}),
+  m=>m.item.sources[0].url+='-other',m=>m.item.discovered_at=null,m=>m.item.added_at=null,
+  m=>m.item.photos[0].object='fashion-daily/other/'+hash+'.jpg',m=>m.publication_allowed=true
+ ]){
+  const changed=structuredClone(v2);change(changed);
+  assert.throws(()=>verifyFashionManifest(changed,id));
+ }
+ assert.throws(()=>verifyFashionManifest({...manifest,schema_version:2},id));
+});
+
+test('mixed GCC issue preserves known and unknown publication, exact JPEG and owner scope',
+ {skip:!process.env.GCC_FASHION_MIXED_FIXTURE},async()=>{
+ const {objects}=JSON.parse(readFileSync(process.env.GCC_FASHION_MIXED_FIXTURE,'utf8'));
+ const files=new Map(Object.entries(objects).map(([path,data])=>[path,Buffer.from(data,'hex')]));
+ const {reader}=fixture(files);
+ const cards=await reader.load();
+ assert.deepEqual(reader.report(),{listed:4,loaded:4,unreadable:0,invalid:0});
+ assert.equal(cards.filter(item=>item.date===null&&item.published_at===null).length,2);
+ assert(cards.some(item=>item.date==='2026-10-04'));
+ const pictures=[];
+ for(const item of cards){
+  assert(reader.owns(item));
+  assert.equal(item.sources[0].url,item.url);
+  for(const photo of item.photos){
+   const url=await reader.photo(item,photo);
+   assert(url.startsWith('blob:'));
+   assert(photo.credit&&photo.rights&&photo.source_url===item.url);
+   pictures.push(url);
+  }
+ }
+ assert.equal(new Set(pictures).size,2);
+ const unknown=cards.find(item=>!item.date&&item.photos.length);
+ const path=unknown.photos[0].object;
+ reader.close();
+ assert(!reader.owns(unknown));
+ files.get(path)[4]^=1;
+ const bad=fixture(files).reader;
+ const item=(await bad.load()).find(row=>row.id===unknown.id);
+ await assert.rejects(bad.photo(item,item.photos[0]),/mismatch/);
+ bad.close();
+});

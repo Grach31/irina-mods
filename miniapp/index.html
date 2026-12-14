@@ -1228,7 +1228,7 @@ async function loadPrivateFashion(epoch){
  let stage='module';
  try{
   if(!privateFashionReader){
-   const [module,client]=await Promise.all([msDeadline(()=>import('./private-fashion.mjs?v=20261207-reader'),6000),authClient()]);
+   const [module,client]=await Promise.all([msDeadline(()=>import('./private-fashion.mjs?v=20261214-publication'),6000),authClient()]);
    if(epoch!==privateFashionEpoch||!mayReadPrivate())return [];
    privateFashionReader=module.createPrivateFashionReader(client,msDeadline);
   }
@@ -1399,8 +1399,10 @@ function fashionCard(item,eager=false){
  if(!url||!item.title||!item.summary||!item.id)return null;
  const button=document.createElement('button');button.type='button';button.className='fashion-story';button.dataset.region=item.region||'world';
  const album=fashionAlbumPhotos(item);
- const added=privateFashionReader?.owns(item)?' · Добавлено '+fashionDate(item.added_at):'';
- button.innerHTML=(album.length?fashionAlbumArt(item,album[0],eager):fashionArt(item,eager))+'<div class="fashion-story-body"><div class="fashion-story-meta">'+escapeHtml(item.category||'Мода')+' · '+escapeHtml(item.source||'Источник')+' · '+fashionDate(item.date)+escapeHtml(added)+'</div><h2>'+escapeHtml(item.title)+'</h2><p>'+escapeHtml(item.summary)+'</p><div class="fashion-story-more">Читать обзор →</div></div>';
+ const owned=privateFashionReader?.owns(item);
+ const published=owned&&item.date===null?'':' · '+fashionDate(item.date);
+ const added=owned?' · Добавлено '+fashionDate(item.added_at):'';
+ button.innerHTML=(album.length?fashionAlbumArt(item,album[0],eager):fashionArt(item,eager))+'<div class="fashion-story-body"><div class="fashion-story-meta">'+escapeHtml(item.category||'Мода')+' · '+escapeHtml(item.source||'Источник')+published+escapeHtml(added)+'</div><h2>'+escapeHtml(item.title)+'</h2><p>'+escapeHtml(item.summary)+'</p><div class="fashion-story-more">Читать обзор →</div></div>';
  fashionWatchImages(button);fashionWatchPrivate(button,item);button.onclick=()=>fashionOpen(item);
  return button;
 }
@@ -1445,7 +1447,7 @@ function fashionOpen(item){
  const privateReader=privateFashionReader;
  if(privateReader?.owns(item)){
    card.querySelector('.byline').textContent=[item.category||'Мода',item.source].join(' / ');
-   const dates=['Публикация — '+fashionDate(item.date)];
+   const dates=[item.date===null?'Добавлено — '+fashionDate(item.added_at):'Публикация — '+fashionDate(item.date)];
    if(item.announcement_date)dates.push('Объявление — '+fashionDate(item.announcement_date));
    dates.push(item.event_date?'Событие — '+fashionDate(item.event_date):item.event_date_note);
    const timing=document.createElement('p');

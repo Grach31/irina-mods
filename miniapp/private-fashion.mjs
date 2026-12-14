@@ -19,14 +19,17 @@ const day=value=>typeof value==='string'&&/^\d{4}-\d{2}-\d{2}$/.test(value)&&
 const timestamp=value=>typeof value==='string'&&day(value.slice(0,10))&&Number.isFinite(Date.parse(value));
 
 export function verifyFashionManifest(manifest,id){
- requireValue(manifest?.schema_version===1&&manifest.mode==='private_fashion_daily'&&
+ requireValue([1,2].includes(manifest?.schema_version)&&manifest.mode==='private_fashion_daily'&&
   manifest.id===id&&CARD.test(id)&&manifest.publication_allowed===false&&
   manifest.publication_status==='unpublished','Invalid private Fashion Daily manifest');
  const item=manifest.item;
+ // v2 explicitly represents an unknown publication. v1 retains its original validation.
+ const undated=manifest.schema_version===2;
  requireValue(item?.id===id&&['title','source_title','summary','source'].every(key=>text(item[key]))&&
   https(item.url)&&https(item.event_source_url)&&['ru','world'].includes(item.region)&&
-  day(item.date)&&(day(item.event_date)||(item.event_date===null&&text(item.event_date_note)
-   &&item.event_date_note.length<=1200))&&day(item.added_at)&&timestamp(item.published_at)&&
+  (undated?item.date===null&&item.published_at===null:day(item.date)&&timestamp(item.published_at))&&
+  (day(item.event_date)||(item.event_date===null&&text(item.event_date_note)
+   &&item.event_date_note.length<=1200))&&day(item.added_at)&&
   timestamp(item.discovered_at)&&id.startsWith('fd-'+item.added_at+'-'),'Invalid private Fashion Daily card');
  requireValue(!Object.hasOwn(item,'announcement_date')||day(item.announcement_date),
   'Invalid Fashion Daily announcement date');
@@ -37,6 +40,10 @@ export function verifyFashionManifest(manifest,id){
   text(source?.title)&&https(source.url)&&(source.date===null||timestamp(source.date)))&&
   item.sources.some(source=>source.url===item.url)&&item.sources.some(source=>source.url===item.event_source_url),
  'Invalid Fashion Daily source');
+ if(undated){
+  const primary=item.sources.filter(source=>source.url===item.url);
+  requireValue(primary.length===1&&primary[0].date===null,'Invalid Fashion Daily publication');
+ }
  const photoKeys=new Set();
  requireValue(Array.isArray(item.photos)&&item.photos.length<=10,'Invalid Fashion Daily gallery');
  const photos=item.photos.map(photo=>{
