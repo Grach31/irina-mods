@@ -16,6 +16,17 @@
     fixture_confirmed: 'Приватный черновик'
   };
   const reasons = {
+    photo_rights_unknown: 'Страница прочитана. Права на фото не подтверждены',
+    out_of_stock: 'Нет в наличии', product_not_proven: 'Страница товара не подтверждена',
+    selected_variant_conflict: 'Вариант товара не совпадает', product_identity_conflict: 'Товар не совпадает',
+    availability_unknown: 'Наличие не подтверждено', availability_conflict: 'Сведения о наличии расходятся',
+    offer_identity_conflict: 'Не подтверждена принадлежность цены', conflicting_price: 'Цены расходятся',
+    canonical_conflict: 'Адрес страницы не совпадает', product_ambiguous: 'Не удалось выбрать один товар',
+    price_time_unverified: 'Срок действия цены не подтверждён', unconfirmed_price: 'Цена не подтверждена',
+    missing_price: 'Цена не указана', conditional_price: 'Указана только цена с условием',
+    source_review_required: 'Чтение источника не согласовано', read_denied: 'Нет разрешения на чтение',
+    robots_disallowed: 'Сайт запрещает чтение страницы', redirect_denied: 'Переход на другую страницу запрещён',
+    access_challenge: 'Требуется подтверждение доступа', access_restricted: 'Сайт ограничил доступ',
     visible_price_conflict: 'Цены расходятся', missing_photo: 'Нет подтверждённого фото',
     missing_body: 'Нет текста статьи', article_body_ambiguous: 'Текст статьи неоднозначен',
     product_history: 'Товар уже в истории', editor_outcome_unknown: 'Результат редактуры неизвестен',
