@@ -16,6 +16,12 @@
     fixture_confirmed: 'Приватный черновик'
   };
   const reasons = {
+    private_preview: 'Приватный черновик без редактуры',
+    media_denied: 'Нет разрешения на фото', photo_robots_denied: 'Сайт запрещает загрузку фото',
+    photo_access_denied: 'Сайт ограничил доступ к фото', photo_unavailable: 'Фото недоступно',
+    photo_limit: 'Превышен лимит загрузки фото',
+    photo_identity_conflict: 'Кадр не совпадает с подтверждённым',
+    photo_readback_missing: 'Сохранение фото не подтверждено',
     photo_rights_unknown: 'Страница прочитана. Права на фото не подтверждены',
     out_of_stock: 'Нет в наличии', product_not_proven: 'Страница товара не подтверждена',
     selected_variant_conflict: 'Вариант товара не совпадает', product_identity_conflict: 'Товар не совпадает',
@@ -45,6 +51,52 @@
   }
   function revoke(blobs) { blobs.forEach(url => URL.revokeObjectURL(url)); }
 
+  async function localImage(bytes, photo, alt, blobs) {
+    const img = el('img');
+    img.alt = alt;
+    const src = URL.createObjectURL(new Blob([bytes], {type:'image/jpeg'}));
+    blobs.push(src);
+    await new Promise((resolve, reject) => {
+      img.onload = resolve;
+      img.onerror = reject;
+      img.src = src;
+    });
+    require(img.naturalWidth === photo.width && img.naturalHeight === photo.height);
+    return img;
+  }
+
+  async function readPreview(scope, id, row, blobs) {
+    const {body, binding, jpeg} = row.draft;
+    const value = JSON.parse(body);
+    require(await sha(JSON.stringify([scope, id, row.index, await sha(body)])) === binding &&
+      value.offline === true && value.version === 'select_preview_v1' && value.accepted === false &&
+      value.storage_allowed === false && value.publication_allowed === false &&
+      value.index === row.index && value.url === row.url && value.reason === row.reason);
+    const f = value.facts, photo = value.photo, url = new URL(row.url);
+    require(url.protocol === 'https:' && !url.username && !url.password && f.sku && f.name &&
+      (!f.price_rub || f.currency === 'RUB') && Boolean(photo) === (row.reason === 'private_preview'));
+    const card = el('div', 'preview'), copy = el('div', 'copy');
+    if (photo) {
+      require(row.status === 'partial' && photo.profile === 'moda_product' && jpeg.length <= 506668);
+      const bytes = Uint8Array.from(atob(jpeg), c => c.charCodeAt(0));
+      require(bytes.length === photo.bytes && await sha(bytes) === photo.jpeg_sha256);
+      const img = await localImage(bytes, photo, f.name + ' · ' + f.sku, blobs);
+      const gallery = el('div', 'gallery');
+      gallery.append(img);
+      card.append(gallery);
+    } else require(jpeg === null);
+    const link = el('a', 'source', 'Открыть источник ↗');
+    link.href = row.url;
+    link.rel = 'noopener noreferrer';
+    link.target = '_blank';
+    const meta = [f.sku, f.color, f.price_rub && f.price_rub + ' ₽',
+      ...f.conditional_rub.map(p => p + ' ₽ при условии'),
+      f.availability === 'InStock' ? 'В наличии' : ''];
+    copy.append(el('div', 'meta', meta.filter(Boolean).join(' · ')), el('h3', '', f.name), link);
+    card.append(copy);
+    return card;
+  }
+
   async function readCard(scope, id, row, blobs) {
     const {receipt:r, body, manifest, binding} = row.draft;
     require(r.offline === true && r.version === 'select_fixture_receipt_v1' &&
@@ -68,16 +120,7 @@
       const bytes = Uint8Array.from(atob(files[p.jpeg_sha256]), c => c.charCodeAt(0));
       require(!seen.has(p.jpeg_sha256) && p.owner === row.url && await sha(bytes) === p.jpeg_sha256);
       seen.add(p.jpeg_sha256);
-      const img = el('img');
-      img.alt = f.name || m.title;
-      const src = URL.createObjectURL(new Blob([bytes], {type:'image/jpeg'}));
-      blobs.push(src);
-      await new Promise((resolve, reject) => {
-        img.onload = resolve;
-        img.onerror = reject;
-        img.src = src;
-      });
-      require(img.naturalWidth === p.width && img.naturalHeight === p.height);
+      const img = await localImage(bytes, p, f.name || m.title, blobs);
       gallery.append(img);
     }
     const meta = moda ? ['Товар', f.shop, f.price_rub + ' ₽', f.sku, f.color] :
@@ -214,6 +257,11 @@
             const badge = el('strong', 'badge', label);
             title.append(el('span', 'number', String(i+1)), el('span', 'url', row.url), badge);
             item.append(title);
+            if (row.draft && ['partial', 'unavailable'].includes(row.status)) {
+              require(profile.offline === true);
+              try { item.append(await readPreview(scope, group.request_id, row, next)); }
+              catch { badge.textContent = 'Данные товара не прошли проверку'; }
+            }
             if (row.status === 'fixture_confirmed') {
               require(profile.offline === true);
               try {
