@@ -134,3 +134,30 @@ test('private read requires a verified recipient grant, immutable packet binding
     assert.equal(row.draft,undefined);
   }
 });
+
+test('by-link facts stay partial, subject-bound, verified, unexpired and photo-free',async()=>{
+  const id = packet.request_id, url = packet.urls[0];
+  const digest = value => hash(JSON.stringify(value));
+  const read = async (change,authorizeDraft) => {
+    const m = {version:'select_link_facts_v1',offline:false,recipient:scope,index:0,url,facts:{url},
+      destination:'select-private/'+digest('alice'),evidence:{by_link:true},accepted:false,request_sha256:hash(raw),
+      publication_allowed:false,storage_allowed:false,status:'partial',reason:'photo_rights_unknown',observed:0,
+      expires:Math.floor(Date.now()/1000)+60,...change};
+    const body = JSON.stringify(m);
+    const receipt = {version:m.version,offline:false,recipient:scope,request_sha256:hash(raw),sha256:hash(body),expires:m.expires};
+    const binding = digest([scope,id,0,receipt.sha256]);
+    const rows = [{index:0,url,status:'partial',reason:'photo_rights_unknown',draft:{receipt,body,binding,jpeg:null}}];
+    return selectRequest(request('history'),{},async()=>({...actor,expires:Date.now()+60000,offline:false,authorizeDraft,
+      read:async()=>({scope,offline:false,groups:[{scope,request_id:id,rows}]})}));
+  };
+  assert.equal((await read({})).status,409);
+  for(const change of [{offline:true},{recipient:'other'},{accepted:true},{photos:[{}]},{storage_allowed:true},
+    {publication_allowed:true},{destination:'select-pilot/'+digest('alice')},{request_sha256:hash('another')}])
+    assert.equal((await read(change,async()=>true)).status,409);
+  for(const response of [await read({},async()=>false),await read({expires:1},async()=>true)]){
+    const row=(await response.json()).groups[0].rows[0];
+    assert.equal(row.reason,'read_denied');
+    assert.equal(row.draft,undefined);
+  }
+  assert.equal((await read({},async()=>true)).status,200);
+});

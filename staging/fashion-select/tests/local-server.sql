@@ -28,7 +28,7 @@ grant select on members to participant, collector, confirmer, publisher;
 create function active() returns boolean language sql stable as
   $$ select exists(select from members) $$;
 
--- Only the isolated data owner can withdraw a stored JPEG. Do not edit the sealed
+-- Only the isolated data owner can withdraw a stored JPEG or gallery rule. Do not edit the sealed
 -- package or issue a replacement receipt. Affected rows keep their original link.
 create function visible_history(package jsonb, withdrawn text[]) returns jsonb
 language sql immutable strict as $$
@@ -37,6 +37,7 @@ language sql immutable strict as $$
       select jsonb_agg(case
         when ((entry->'draft'->>'body')::jsonb->'files') ?| withdrawn
           or ((entry->'draft'->>'body')::jsonb->'photo'->>'jpeg_sha256')=any(withdrawn)
+          or ((entry->'draft'->>'body')::jsonb->'manifest'->'evidence'->>'rule')=any(withdrawn)
         then (entry-'draft')||jsonb_build_object('status','rejected','reason','media_denied')
         else entry end order by position)
       from jsonb_array_elements(package->'rows') with ordinality as items(entry,position)

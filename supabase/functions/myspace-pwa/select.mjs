@@ -50,12 +50,32 @@ async function snapshot(request) {
 // sealed receipt, current per-frame rights, recipient, time and revocations on each read.
 async function privateRow(grant, scope, id, row, index) {
   const {subject, offline} = grant;
+  const hash = value => sha(encoder.encode(value));
+  if (row.draft?.receipt?.version === 'select_link_facts_v1') {
+    const {body, binding, receipt:r, jpeg} = row.draft;
+    check(typeof grant.authorizeDraft === 'function' && /^[0-9a-f]{32}$/.test(id) &&
+      ['partial','unavailable'].includes(row.status) && index === row.index && jpeg === null &&
+      typeof body === 'string' && await hash(body) === r.sha256 && r.recipient === scope &&
+      r.offline === offline && binding === await hash(JSON.stringify([scope,id,index,r.sha256])), 'receipt');
+    const m = JSON.parse(body);
+    check(m.version === r.version && m.offline === offline && m.recipient === scope && m.index === index &&
+      m.status === row.status && m.reason === row.reason && m.accepted === false && !m.photo && !m.photos &&
+      !m.files && m.publication_allowed === false && m.storage_allowed === false &&
+      m.destination === (offline ? 'select-pilot/' : 'select-private/') + await hash(JSON.stringify(subject)) &&
+      m.request_sha256 === r.request_sha256 && /^[a-f0-9]{64}$/.test(r.request_sha256) &&
+      m.url === row.url && m.facts.url === row.url && m.evidence.by_link === true &&
+      Number.isSafeInteger(m.observed) && Number.isSafeInteger(r.expires) &&
+      m.observed < m.expires && m.expires === r.expires, 'manifest');
+    if (await grant.authorizeDraft({id,index,subject,receipt:r,manifest:m}) !== true ||
+        (!offline && Date.now() >= r.expires * 1000))
+      return {index,url:row.url,status:'rejected',reason:'read_denied'};
+    return {index,url:row.url,status:row.status,reason:row.reason,draft:{body,binding,receipt:r,jpeg}};
+  }
   if (row.status !== 'private_confirmed') {
     check(offline || (!row.draft && row.status !== 'fixture_confirmed'), 'binding');
     return row;
   }
   check(typeof grant.authorizeDraft === 'function', 'access');
-  const hash = value => sha(encoder.encode(value));
   const {body, manifest, binding, receipt:r} = row.draft;
   check(/^[0-9a-f]{32}$/.test(id) && row.index === index &&
     r.version === 'select_private_receipt_v1' && r.offline === offline && r.recipient === scope &&

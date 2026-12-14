@@ -32,6 +32,7 @@
     missing_price: 'Цена не указана', conditional_price: 'Указана только цена с условием',
     source_review_required: 'Чтение источника не согласовано', read_denied: 'Нет разрешения на чтение',
     robots_disallowed: 'Сайт запрещает чтение страницы', redirect_denied: 'Переход на другую страницу запрещён',
+    host_unavailable: 'Чтение сайта остановлено', page_unavailable: 'Страница недоступна',
     access_challenge: 'Требуется подтверждение доступа', access_restricted: 'Сайт ограничил доступ',
     visible_price_conflict: 'Цены расходятся', missing_photo: 'Нет подтверждённого фото',
     missing_body: 'Нет текста статьи', article_body_ambiguous: 'Текст статьи неоднозначен',
@@ -65,11 +66,23 @@
     return img;
   }
 
-  async function readPreview(scope, id, row, blobs) {
+  async function readPreview(profile, id, row, blobs) {
+    const {scope, offline} = profile;
     const {body, binding, jpeg} = row.draft;
     const value = JSON.parse(body);
+    const factsOnly = value.version === 'select_link_facts_v1';
+    if (factsOnly) {
+      const r = row.draft.receipt;
+      require(value.offline === offline && r.offline === offline && value.recipient === scope &&
+        r.recipient === scope && r.version === value.version && r.sha256 === await sha(body) &&
+        r.request_sha256 === value.request_sha256 && /^[a-f0-9]{64}$/.test(value.request_sha256) &&
+        value.facts.url === row.url && value.status === row.status && value.evidence.by_link === true &&
+        Number.isSafeInteger(value.observed) && Number.isSafeInteger(r.expires) && value.expires === r.expires &&
+        value.observed < value.expires && (offline || Date.now() < value.expires * 1000) &&
+        !value.photo && !value.photos && !value.files && jpeg === null);
+    } else require(offline === true && value.offline === true && value.version === 'select_preview_v1');
     require(await sha(JSON.stringify([scope, id, row.index, await sha(body)])) === binding &&
-      value.offline === true && value.version === 'select_preview_v1' && value.accepted === false &&
+      value.accepted === false &&
       value.storage_allowed === false && value.publication_allowed === false &&
       value.index === row.index && value.url === row.url && value.reason === row.reason);
     const f = value.facts, photo = value.photo, url = new URL(row.url);
@@ -92,6 +105,12 @@
     const meta = [f.sku, f.color, f.price_rub && f.price_rub + ' ₽',
       ...f.conditional_rub.map(p => p + ' ₽ при условии'),
       f.availability === 'InStock' ? 'В наличии' : ''];
+    if (factsOnly) {
+      meta.unshift('Без фото');
+      if (!f.price_rub) meta.push('Цена не подтверждена');
+      meta.push('Проверено ' + new Date(value.observed * 1000)
+        .toLocaleDateString('ru-RU', {timeZone:'Europe/Moscow'}));
+    }
     copy.append(el('div', 'meta', meta.filter(Boolean).join(' · ')), el('h3', '', f.name), link);
     card.append(copy);
     return card;
@@ -273,8 +292,7 @@
             title.append(el('span', 'number', String(i+1)), el('span', 'url', row.url), badge);
             item.append(title);
             if (row.draft && ['partial', 'unavailable'].includes(row.status)) {
-              require(profile.offline === true);
-              try { item.append(await readPreview(scope, group.request_id, row, next)); }
+              try { item.append(await readPreview(profile, group.request_id, row, next)); }
               catch { badge.textContent = 'Данные товара не прошли проверку'; }
             }
             if (row.status === 'fixture_confirmed' || row.status === 'private_confirmed') {
