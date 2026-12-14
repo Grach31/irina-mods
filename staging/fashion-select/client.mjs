@@ -44,8 +44,13 @@ export function projectReceipt(reply, packet, hash) {
       return {index, status: 'duplicate', duplicate_of: first};
     }
     check([admitted, 'invalid', 'unsupported', 'denied'].includes(row.status), 'select_row');
+    if (packet.version === 2 && row.status === admitted) {
+      check(['select_moda', 'select_fashion_daily'].includes(row.route), 'select_route');
+      return {index, status:row.status, route:row.route};
+    }
     return {index, status: row.status};
   });
+  if (packet.version === 2) check(['queued','rejected'].includes(status), 'select_admission');
   const hasJob = rows.some(row => row.status === admitted);
   const mixed = rows.some(row => !['waiting', 'duplicate'].includes(row.status));
   check(hasJob ? typeof job_id === 'string' && /^[a-f0-9]{64}$/.test(job_id) &&
@@ -60,7 +65,7 @@ export function createSelect({offline = false, sender} = {}) {
   check(offline === true && sender?.offline === true, 'select_disabled');
   return Object.freeze({
     prepare(bundle) {
-      const body = encodeBundle(bundle);
+      const body = bundle?.version === 2 ? encodeRequest(bundle) : encodeBundle(bundle);
       const packet = JSON.parse(body);
       const hash = checksum(body);
       return Object.freeze({
