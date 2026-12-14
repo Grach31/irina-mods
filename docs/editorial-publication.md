@@ -1,5 +1,7 @@
 # Fashion Daily and Style Time Machine publication
 
+[Private Fashion Daily](private-fashion.md) accepts dated v1 and explicitly undated v2 cards. The owner route reads the original manifest bytes and requires the same SHA-256 approval for a private photo. A missing publication date grants no rights. Text-only preview retains the source URL. Sending still requires confirmation of the exact revision and uses the existing duplicate and uncertain-send protections.
+
 Both sections use the existing authenticated moderator session, bot credentials and Stambo.i destination through `myspace-publish`. They never create a Moda draft, invoke GPT on click, start a workflow or publish automatically. Anonymous/read-only clients cannot enqueue a send. Internal diagnostics force the preview action, regardless of supplied action data.
 
 Fashion Daily optionally supports `photos` (1–10 attributed publisher preview URLs); the first photo mirrors the legacy cover, and `image_fallbacks` remain replacements for legacy single-photo posts only. The reader shows a swipe gallery in the article. The server validates every album photo, drops identical normalized media bytes before generating the revision, and sends a single media group (with full text separately when it exceeds caption length). Broken albums fail closed. Editors remove visually repeated shots or alternate crops before saving.
