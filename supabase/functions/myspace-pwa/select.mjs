@@ -72,7 +72,7 @@ export async function selectRequest(request, headers, verify = null) {
       check(valid(grant), 'access');
       const ack = action === '?select=submit' ? await grant.put(id, bytes) : await grant.receipt(id, hash);
       check(ack?.scope === scope && ack.request_id === id && ack.sha256 === hash &&
-        ['submitted','queued','rejected'].includes(ack.status) && (ack.status === 'queued' ?
+        ['submitted','queued','rejected','expired'].includes(ack.status) && (ack.status === 'queued' ?
           /^[a-f0-9]{64}$/.test(ack.job_id) : ack.job_id == null), 'binding');
       out = {request_id:id, sha256:hash, status:ack.status, job_id:ack.job_id ?? null};
     }

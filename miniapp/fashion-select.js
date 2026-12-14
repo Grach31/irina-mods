@@ -8,6 +8,7 @@
   const allowed = p => (p?.offline === true || (p?.offline === false && p.channel === 'select_v2')) && typeof p.scope === 'string' && /^[0-9a-f]{64}$/.test(p.scope);
   const require = ok => { if (!ok) throw Error('select_unverified'); };
   const labels = {
+    expired: 'Срок приёма истёк', expired_after_ack: 'Обработка остановлена по сроку. Приём подтверждён',
     submitted: 'Приём не подтверждён', waiting: 'В очереди', failed: 'Ошибка обработки',
     invalid: 'Проверьте ссылку', unsupported: 'Тип не подтверждён', denied: 'Нет разрешения',
     edited: 'Ожидает проверки', partial: 'Недостаточно данных', rejected: 'Отклонено',
@@ -165,10 +166,26 @@
       catch { append(''); note.textContent = 'Вставьте ссылку в новую строку.'; }
     };
 
+    function expire() {
+      pending = null;
+      note.textContent = 'Срок приёма истёк. Ввод сохранён. Нажмите «Отправить» для новой заявки.';
+      save();
+      update();
+    }
     async function refresh() {
       const version = ++serial, next = [], list = document.createDocumentFragment();
       let ok = true;
       try {
+        const snap = pending;
+        if (!busy && snap && !snap.blocked && api.receipt) {
+          // A timeout or an unknown receipt never releases the original id.
+          const hash = await sha(JSON.stringify(snap.packet));
+          const ack = await api.receipt(snap.packet).catch(() => null);
+          if (!closed && version === serial && !busy && pending === snap && allowed(ack) &&
+              ack.offline === profile.offline && ack.scope === scope && ack.request_id === snap.packet.request_id &&
+              ack.sha256 === hash && ack.status === 'expired' && ack.job_id === null) expire();
+        }
+        if (closed || version !== serial) return;
         const response = await api.history();
         require(allowed(response) && response.offline === profile.offline && response.scope === scope);
         for (const [pos, group] of response.groups.entries()) {
@@ -223,6 +240,11 @@
         const ack = await api.send(sent);
         if (closed) return;
         require(allowed(ack) && ack.offline === profile.offline && ack.scope === scope && ack.request_id === sent.request_id && ack.sha256 === hash);
+        if (ack.status === 'expired' && ack.job_id === null) {
+          expire();
+          void refresh();
+          return;
+        }
         if (ack.status === 'queued' && /^[a-f0-9]{64}$/.test(ack.job_id)) {
           if (links.value === snap.links) links.value = '';
           else if (links.value.startsWith(snap.links + (snap.links.endsWith('\n') ? '' : '\n'))) {

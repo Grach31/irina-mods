@@ -669,7 +669,7 @@ async function scopedSelect(session){
   }
   return reply;
  }
- return {profile,api:{send,history:()=>call('history')}};
+ return {profile,api:{send,receipt:packet=>call('receipt',JSON.stringify(packet)),history:()=>call('history')}};
 }
 function revokeSelect(){
  if(selectOnly)endLocalSession();

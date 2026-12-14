@@ -41,7 +41,7 @@ function grant(uid,now){
     receipt(id,sha256){
       const entry=box.get(pathOf(uid,id));
       need(users.has(uid)&&entry?.sha256===sha256);
-      return {scope:scope(uid),sha256,request_id:id,status:entry.ack?.status||'submitted',job_id:entry.ack?.job_id};
+      return {scope:scope(uid),sha256,request_id:id,status:entry.ack?.status||(now>=entry.expires?'expired':'submitted'),job_id:entry.ack?.job_id};
     },
     read(){
       return {scope:scope(uid),offline:true,groups:[...box.values()].filter(e=>e.uid===uid&&e.result)

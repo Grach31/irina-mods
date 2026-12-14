@@ -89,3 +89,16 @@ test('server expiry is immutable and pending pages rotate independently with a f
   assert.deepEqual(await list(321,'bob'),[path.replace('/alice/','/bob/')]);
   assert.equal(await dispatch({op:'count'}),8);
 });
+
+test('an unacknowledged expiry is terminal, including receipt and exact duplicate submit',async()=>{
+  const {dispatch}=await import('./scoped-peer.mjs?expiry');
+  const body=encodeRequest({...packet,request_id:'9'.repeat(32)});
+  const call=(action,now)=>dispatch({op:'request',action,body,now,auth:'Bearer bob'});
+  const first=(await call('submit',400)).data;
+  assert.equal(first.status,'submitted');
+  assert.equal((await call('receipt',699)).data.status,'submitted');
+  const expired=(await call('receipt',700)).data;
+  assert.deepEqual(expired,{...first,status:'expired',job_id:null});
+  assert.deepEqual((await call('submit',701)).data,expired);
+  assert.deepEqual(await dispatch({op:'list',pending:true,uid:'bob',now:702,limit:4}),[]);
+});
