@@ -46,6 +46,43 @@ async function snapshot(request) {
   return {bytes, id:packet.request_id, hash:await sha(bytes)};
 }
 
+// The session verifier owns the read decision. It must recheck the immutable request,
+// sealed receipt, current per-frame rights, recipient, time and revocations on each read.
+async function privateRow(grant, scope, id, row, index) {
+  const {subject, offline} = grant;
+  if (row.status !== 'private_confirmed') {
+    check(offline || (!row.draft && row.status !== 'fixture_confirmed'), 'binding');
+    return row;
+  }
+  check(typeof grant.authorizeDraft === 'function', 'access');
+  const hash = value => sha(encoder.encode(value));
+  const {body, manifest, binding, receipt:r} = row.draft;
+  check(/^[0-9a-f]{32}$/.test(id) && row.index === index &&
+    r.version === 'select_private_receipt_v1' && r.offline === offline && r.recipient === scope &&
+    typeof body === 'string' && typeof manifest === 'string' &&
+    await hash(body) === r.sha256 && await hash(manifest) === r.manifest_sha256, 'receipt');
+  const m = JSON.parse(manifest);
+  const group = await hash(JSON.stringify(['my_space/fashion_select', 'select-input/'+subject+'/'+id+'.json','select_moda']));
+  check(m.version === 'select_private_v1' && m.offline === offline && m.recipient === scope &&
+    m.mode === 'private_fashion_select' && m.format === 'select_moda' && m.group_id === group &&
+    m.card_id === r.card_id && m.card_id === await hash(JSON.stringify([group,index])) &&
+    m.index === index && m.url === row.url && m.facts.url === row.url &&
+    m.destination === (offline ? 'select-pilot/' : 'select-private/') + await hash(JSON.stringify(subject)) &&
+    m.request_sha256 === r.request_sha256 && /^[a-f0-9]{64}$/.test(r.request_sha256) &&
+    m.publication_status === 'unpublished' && m.publication_allowed === false && m.storage_allowed === !offline &&
+    m.rights.private_copy === true && m.rights.private_display === true && m.rights.transfer === false &&
+    m.rights.publish === false && m.photos.length >= 2 && m.photos.length <= 3 &&
+    m.photos.every(p => p.owner === row.url && p.local_only === offline) &&
+    m.expires === r.expires && Number.isSafeInteger(r.expires) &&
+    Number.isSafeInteger(m.observed) && m.observed < m.expires &&
+    JSON.stringify(m) === JSON.stringify(JSON.parse(body).manifest) &&
+    binding === await hash(JSON.stringify([scope,id,index,r.card_id,r.sha256])), 'manifest');
+  const decision = await grant.authorizeDraft({id,index,subject,receipt:r,manifest:m});
+  if (decision !== true || (!offline && Date.now() >= r.expires * 1000))
+    return {index, url:row.url, status:'rejected', reason:'media_denied'};
+  return row;
+}
+
 export async function selectRequest(request, headers, verify = null) {
   const h = {...headers, 'Cache-Control':'no-store', 'Access-Control-Allow-Headers':'authorization,content-type'};
   const response = (value, status=200) => Response.json(value, {status, headers:h});
@@ -79,9 +116,15 @@ export async function selectRequest(request, headers, verify = null) {
     if (action === '?select=history') {
       const history = await grant.read();
       check(history?.scope === scope && history.offline === offline && Array.isArray(history.groups) &&
-        history.groups.every(g => g.scope === scope && Array.isArray(g.rows) &&
-          (offline || !g.rows.some(row => row.draft || row.status === 'fixture_confirmed'))), 'binding');
-      out.groups = history.groups.map(({request_id,rows}) => ({request_id, rows}));
+        history.groups.every(g => g.scope === scope && Array.isArray(g.rows)), 'binding');
+      out.groups = [];
+      for (const {request_id,rows} of history.groups) {
+        const visible = [];
+        for (const [index,row] of rows.entries()) {
+          visible.push(await privateRow(grant,scope,request_id,row,index));
+        }
+        out.groups.push({request_id,rows:visible});
+      }
     }
     authorized = false;
     const current = await verify(token);

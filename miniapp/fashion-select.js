@@ -1,4 +1,4 @@
-// Shared sender and history. Only the offline proof contract can render a card.
+// Shared sender and history. Independent fixture and recipient-bound private proofs.
 (() => {
   'use strict';
   const utf8 = new TextEncoder();
@@ -13,7 +13,7 @@
     invalid: 'Проверьте ссылку', unsupported: 'Тип не подтверждён', denied: 'Нет разрешения',
     edited: 'Ожидает проверки', partial: 'Недостаточно данных', rejected: 'Отклонено',
     unavailable: 'Источник недоступен', delivery_uncertain: 'Чтение не подтверждено',
-    fixture_confirmed: 'Приватный черновик'
+    fixture_confirmed: 'Приватный черновик', private_confirmed: 'Приватный черновик'
   };
   const reasons = {
     private_preview: 'Приватный черновик без редактуры',
@@ -97,20 +97,33 @@
     return card;
   }
 
-  async function readCard(scope, id, row, blobs) {
+  async function readCard(profile, id, row, blobs) {
+    const {scope, offline} = profile, observed = row.status === 'private_confirmed';
     const {receipt:r, body, manifest, binding} = row.draft;
-    require(r.offline === true && r.version === 'select_fixture_receipt_v1' &&
+    if (observed) {
+      require(r.version === 'select_private_receipt_v1' && r.offline === offline && r.recipient === scope &&
+        Number.isSafeInteger(r.expires) && (offline || Date.now() < r.expires * 1000));
+    } else require(offline === true && r.offline === true && r.version === 'select_fixture_receipt_v1');
+    require(
       await sha(body) === r.sha256 && await sha(manifest) === r.manifest_sha256 &&
       await sha(JSON.stringify([scope, id, row.index, r.card_id, r.sha256])) === binding);
     const {manifest:m, files} = JSON.parse(body);
     require(JSON.stringify(m) === JSON.stringify(JSON.parse(manifest)) &&
-      m.version === 'select_local_v1' && m.mode === 'private_fashion_select' && m.offline === true &&
-      m.publication_status === 'unpublished' && m.storage_allowed === false && m.publication_allowed === false &&
+      m.version === (observed ? 'select_private_v1' : 'select_local_v1') &&
+      m.mode === 'private_fashion_select' && m.offline === offline &&
+      m.publication_status === 'unpublished' && m.storage_allowed === (observed && !offline) &&
+      m.publication_allowed === false &&
       m.url === row.url && m.facts.url === row.url && m.index === row.index && m.card_id === r.card_id &&
       m.references.item_id === r.card_id && m.references.format === m.format &&
       m.references.group_id === m.group_id && await sha(JSON.stringify([m.group_id, row.index])) === r.card_id &&
       m.photos.length === Object.keys(files).length);
     const url = new URL(m.url), moda = m.format === 'select_moda', f = m.facts;
+    if (observed) require(moda && Number.isSafeInteger(m.observed) && m.observed < m.expires &&
+      m.photos.every(p => p.local_only === offline) && m.recipient === scope && m.expires === r.expires &&
+      m.request_sha256 === r.request_sha256 && /^[a-f0-9]{64}$/.test(m.request_sha256) &&
+      m.rights.private_copy === true && m.rights.private_display === true && m.rights.transfer === false &&
+      m.rights.publish === false && f.sku && f.variant_id && f.color && f.availability === 'InStock' &&
+      f.currency === 'RUB' && m.photos.length >= 2 && m.photos.length <= 3);
     require(url.protocol === 'https:' && !url.username && !url.password &&
       (moda ? m.currency === 'RUB' && f.price_rub != null && m.photos.length :
         m.format === 'select_fashion_daily' && m.date === f.published_at));
@@ -125,6 +138,8 @@
     }
     const meta = moda ? ['Товар', f.shop, f.price_rub + ' ₽', f.sku, f.color] :
       ['Новость', f.source, f.published_at ? 'Опубликовано ' + f.published_at : 'Дата публикации неизвестна'];
+    if (observed) meta.push('Проверено ' + new Date(m.observed * 1000)
+      .toLocaleDateString('ru-RU', {timeZone:'Europe/Moscow'}));
     const link = el('a', 'source', 'Открыть источник ↗');
     link.href = m.url;
     link.rel = 'noopener noreferrer';
@@ -262,10 +277,10 @@
               try { item.append(await readPreview(scope, group.request_id, row, next)); }
               catch { badge.textContent = 'Данные товара не прошли проверку'; }
             }
-            if (row.status === 'fixture_confirmed') {
-              require(profile.offline === true);
+            if (row.status === 'fixture_confirmed' || row.status === 'private_confirmed') {
+              if (row.status === 'fixture_confirmed') require(profile.offline === true);
               try {
-                item.append(await readCard(scope, group.request_id, row, next));
+                item.append(await readCard(profile, group.request_id, row, next));
                 badge.classList.add('fs-ok');
               } catch { badge.textContent = 'Карточка не прошла проверку'; }
             }

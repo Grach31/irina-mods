@@ -102,3 +102,35 @@ test('an unacknowledged expiry is terminal, including receipt and exact duplicat
   assert.deepEqual((await call('submit',701)).data,expired);
   assert.deepEqual(await dispatch({op:'list',pending:true,uid:'bob',now:702,limit:4}),[]);
 });
+
+test('private read requires a verified recipient grant, immutable packet binding and unexpired display', async()=>{
+  const id = packet.request_id, url = packet.urls[0];
+  const digest = value => hash(JSON.stringify(value));
+  const group_id = digest(['my_space/fashion_select','select-input/alice/'+id+'.json','select_moda']);
+  const card_id = digest([group_id,0]);
+  const check = async (overrides,authorizeDraft) => {
+    const m = {version:'select_private_v1',offline:false,recipient:scope,mode:'private_fashion_select',
+      format:'select_moda',group_id,card_id,index:0,url,facts:{url},destination:'select-private/'+digest('alice'),
+      request_sha256:hash(raw),publication_status:'unpublished',publication_allowed:false,storage_allowed:true,observed:0,
+      rights:{private_copy:true,private_display:true,transfer:false,publish:false},
+      photos:[{owner:url,local_only:false},{owner:url,local_only:false}],expires:Math.floor(Date.now()/1000)+60,...overrides};
+    const body = JSON.stringify({manifest:m}), manifest = JSON.stringify(m);
+    const receipt = {version:'select_private_receipt_v1',card_id,offline:false,recipient:scope,
+      request_sha256:m.request_sha256,sha256:hash(body),manifest_sha256:hash(manifest),expires:m.expires};
+    const binding = digest([scope,id,0,card_id,receipt.sha256]);
+    const rows = [{index:0,url,status:'private_confirmed',draft:{receipt,body,manifest,binding}}];
+    const verify = async()=>({...actor,expires:Date.now()+60000,offline:false,authorizeDraft,
+      read:async()=>({scope,offline:false,groups:[{scope,request_id:id,rows}]})});
+    return selectRequest(request('history'),{},verify);
+  };
+  assert.equal((await check({})).status,409);
+  for(const changes of [{offline:true},{recipient:'other'},{destination:'select-pilot/'+digest('alice')},
+                        {version:'select_local_v1'},{publication_allowed:true},{storage_allowed:false},{card_id:'other'}])
+    assert.equal((await check(changes,async()=>true)).status,409);
+  for(const answer of [await check({},async()=>false),await check({expires:1},async()=>true)]){
+    assert.equal(answer.status,200);
+    const row=(await answer.json()).groups[0].rows[0];
+    assert.equal(row.reason,'media_denied');
+    assert.equal(row.draft,undefined);
+  }
+});

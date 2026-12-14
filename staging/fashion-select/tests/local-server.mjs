@@ -60,6 +60,14 @@ async function grant(uid){
       job_id:row.ack?.job_id};
   }
   return {subject:uid,offline:true,access:'select:own',expires:Date.now()+60000,receipt,
+    async authorizeDraft({id,index,subject,receipt:r,manifest:m}){
+      // Synthetic server role only. Database time and the filtered packet are authoritative.
+      if(subject!==uid||!r.offline||!m.offline||!Number.isSafeInteger(index))return false;
+      return sql(`select exists(select from packets where id=${text(id)} and active()
+        and fingerprint=${text(r.request_sha256)} and issued<=tick() and tick()<${r.expires}
+        and convert_from(body,'UTF8')::jsonb->'urls'->>${index}=${text(m.url)}
+        and visible_result->'rows'->${index}->'draft'->'receipt'=${json(r)})::text`);
+    },
     async put(id,body){
       await sql(`with created as (insert into packets(id,body) values(${text(id)},${bytes(body)})
         on conflict do nothing returning id) select count(*) from created`);
@@ -127,7 +135,8 @@ async function object(uid,q){
   const {op,id,folder,name,index,mode}=q;
   need(['select_moda','select_fashion_daily'].includes(mode)&&Number.isInteger(index)&&index>=0&&index<20);
   const card=digest([digest(['my_space/fashion_select',pathOf(uid,id),mode]),index]);
-  need(folder==='select-fixture/'+digest(uid)+'/'+card);
+  const observed=folder==='select-pilot/'+digest(uid)+'/'+card;
+  need(observed||folder==='select-fixture/'+digest(uid)+'/'+card);
   const sql=s=>query('o_'+uid,s);
   need(await sql('select active()::text'));
   const prefix=folder+'/';
@@ -146,6 +155,7 @@ async function object(uid,q){
   need(body.length&&body.toString('hex')===q.hex);
   if(name==='manifest.json'){
     const m=JSON.parse(body);
+    if(observed)need(m.version==='select_private_v1'&&m.recipient===scope(uid)&&m.destination==='select-pilot/'+digest(uid));
     need(m.card_id===card&&m.offline===true&&m.publication_status==='unpublished'&&
       m.storage_allowed===false&&m.publication_allowed===false);
   }else need(name===hash(body)+'.jpg');
