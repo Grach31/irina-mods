@@ -1,3 +1,4 @@
+import {selectVerifier} from "./select-access.mjs";
 import {selectRequest} from "./select.mjs";
 
 // My Space PWA: signed Telegram -> one-time pairing -> short-lived private browser session.
@@ -64,8 +65,8 @@ async function botAuth(jwt:string){
  return crypto.subtle.verify("RSASSA-PKCS1-v1_5",key,b64(chunks[2]),enc.encode(chunks[0]+"."+chunks[1]));
 }
 Deno.serve(async request=>{
- // The dedicated sender cannot create a general PWA session. No verifier configured.
- if(new URL(request.url).searchParams.has("select"))return selectRequest(request,HDR);
+ // A scoped Select request cannot create or inherit a general owner session.
+ if(new URL(request.url).searchParams.has("select"))return selectRequest(request,HDR,selectVerifier(request,Deno.env));
  if(request.method==="OPTIONS")return new Response(null,{status:204,headers:HDR});
  if(request.method!=="POST")return respond({error:"method_not_allowed"},405);
  try{

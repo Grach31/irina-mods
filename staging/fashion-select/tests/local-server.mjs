@@ -171,6 +171,7 @@ const proof=execFileSync('docker',[...docker,'inspect','--format',
   '{{.Image}} {{.HostConfig.NetworkMode}} {{len .Mounts}} {{index .Config.Labels "select.test"}}',container],
   {windowsHide:true,encoding:'utf8'}).trim();
 need(proof==='sha256:1fe65f6411963e7aee04b9bbf4dbec784879cf179e447ca54b040454bb01e6a7 none 0 '+run);
+const entry=process.argv[3]==='entry'?await (await import('./entry.mjs')).start(query,json,run):null;
 const server=createServer(async(req,res)=>{
   res.setHeader('Cache-Control','no-store');
   res.setHeader('Content-Type','application/json');
@@ -185,9 +186,14 @@ const server=createServer(async(req,res)=>{
     if(pwa){
       const request=new Request('http://127.0.0.1'+req.url,{method:'POST',
         headers:{authorization:req.headers.authorization||''},body});
-      const answer=await selectRequest(request,{},grant);
+      const answer=entry?await entry.handler(request):await selectRequest(request,{},grant);
       res.writeHead(answer.status);
       res.end(await answer.text());
+      return;
+    }
+    if(entry){
+      const answer=await entry.operation(req.url,req.headers.authorization,JSON.parse(body).q);
+      res.end(JSON.stringify(answer));
       return;
     }
     const match=/^Bearer node\/([rwo])\/(alice|bob)$/.exec(req.headers.authorization||'');
