@@ -1,4 +1,4 @@
-// Stage 9.2 only. No global session, endpoint, publication or implicit enablement.
+// Staged Select only. No global session, endpoint, publication or implicit enablement.
 const encoder = new TextEncoder();
 const fields = ['version', 'request_id', 'format', 'urls', 'wishes'];
 const check = (ok, code) => { if (!ok) throw new Error(code); };
@@ -73,4 +73,23 @@ export function createSelect({offline = false, sender} = {}) {
       });
     }
   });
+}
+
+
+// The v2 sender cannot choose a parser, owner, node, clock or private object path.
+export const V2_BYTES = 20 * 2048 * 4 + 1024 * 6 + 256;
+export function encodeRequest(packet) {
+  check(packet && Object.getPrototypeOf(packet) === Object.prototype &&
+    Object.keys(packet).every(k => ['version','request_id','urls','wishes'].includes(k)), 'select_fields');
+  const {version, request_id, urls, wishes} = packet;
+  check(version === 2 && typeof request_id === 'string' && /^[a-f0-9]{32}$/.test(request_id), 'select_id');
+  check(Array.isArray(urls) && urls.length >= 1 && urls.length <= 20 && Array.from(urls).every(text), 'select_urls');
+  const snapshot = {version, request_id, urls};
+  if (Object.hasOwn(packet, 'wishes')) {
+    check(text(wishes) && encoder.encode(wishes).length <= 1024, 'select_wishes');
+    snapshot.wishes = wishes;
+  }
+  const body = JSON.stringify(snapshot);
+  check(encoder.encode(body).length <= V2_BYTES, 'select_packet_size');
+  return body;
 }
