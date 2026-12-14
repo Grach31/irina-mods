@@ -1,7 +1,7 @@
 // In-memory, server-side role fixture. Never included in the Mini App.
 import {createHash} from 'node:crypto';
 import {isDeepStrictEqual} from 'node:util';
-import {encodeBundle, projectReceipt} from '../client.mjs';
+import {encodeBundle, encodeRequest, V2_BYTES, projectReceipt} from '../client.mjs';
 
 const check = (ok, code) => { if (!ok) throw new Error(code); };
 const identity = x => typeof x === 'string' && /^[a-z0-9][a-z0-9_-]{0,63}$/.test(x);
@@ -36,12 +36,14 @@ export function mailbox({authenticate, binding, clock, ttl, rate, windowSeconds}
     }
     return Object.freeze({
       offline: true,
+      verifiedSubject() { scope(); return subject; },
       submit(body) {
         const node = scope();
-        check(typeof body === 'string' && Buffer.byteLength(body) <= 8192, 'size');
+        check(typeof body === 'string' &&
+          Buffer.byteLength(body) <= (body.startsWith('{"version":2,') ? V2_BYTES : 8192), 'size');
         const packet = JSON.parse(body);
         // Only canonical bytes produced by this staged sender, including exact URL strings.
-        check(encodeBundle(packet) === body, 'noncanonical');
+        check((packet.version === 2 ? encodeRequest(packet) : encodeBundle(packet)) === body, 'noncanonical');
         const path = key(subject, packet.request_id);
         const old = objects.get(path);
         if (old) {
