@@ -579,11 +579,12 @@ async function publishApi(payload,signal){
 const $=id=>document.getElementById(id);let state={},items=[],active=null,mode='pending';
 let isTelegramClient=false;
 const ownerId='9983fe8e-9a69-4ed5-b8ec-f8e056c2f280';
-let selectView=null,selectProfile=null,selectStand=null;
+let selectView=null,selectProfile=null,selectStand=null,selectOnly=false,selectUid=null;
 function resetSelect(){
  selectView?.close(true);
  if(selectProfile)try{sessionStorage.removeItem('fashion-select.v2.'+selectProfile.scope)}catch{}
- selectProfile=selectView=selectStand=null;
+ selectProfile=selectView=selectStand=selectUid=null;selectOnly=false;
+ $('selectBack').textContent='‹ Все разделы';
  $('openSelect').classList.add('hidden');
 }
 let pwaSession='';
@@ -610,8 +611,9 @@ function authClient(){
    }},
    auth:{persistSession:true,autoRefreshToken:true,storageKey:authStorageKey}
   });
-  client.auth.onAuthStateChange?.(event=>{
-   if(event==='SIGNED_OUT'&&pwaSession)endLocalSession();
+  client.auth.onAuthStateChange?.((event,next)=>{
+   if((event==='SIGNED_OUT'&&(pwaSession||selectOnly))||
+      (selectUid&&next?.user?.id&&next.user.id!==selectUid))endLocalSession();
   });
   return client;
  })().catch(e=>{authClientPromise=null;throw e});
@@ -631,15 +633,68 @@ async function authAccessToken(){
  const session=await authSession();
  return pwaSession&&session?.user?.id===ownerId?session.access_token:'';
 }
+// Separate from the owner exchange. A deployment hint can request verification only.
+async function scopedSelect(session){
+ if(isTelegramClient||!session?.access_token||session.user?.app_metadata?.select_channel!=='v2')return null;
+ const uid=session.user.id;
+ const expected=Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',
+  new TextEncoder().encode(JSON.stringify(['select-profile',uid])))),v=>v.toString(16).padStart(2,'0')).join('');
+ let profile;
+ async function call(op,body){
+  const current=await authSession();
+  if(!current?.access_token||current.user?.id!==uid){
+   if(profile&&selectProfile===profile)revokeSelect();
+   throw Error('select_session');
+  }
+  const {response,data}=await msRequestJSON(PWA_API+'?select='+op,{
+   method:'POST',headers:{Authorization:'Bearer '+current.access_token,'Content-Type':'application/json'},
+   cache:'no-store',redirect:'error',credentials:'omit',signal:authScope.signal,body
+  },12000);
+  if(!response.ok&&![401,403].includes(response.status))throw Error('select_unconfirmed');
+  if(!response.ok||data?.channel!=='select_v2'||data.scope!==expected||!window.FashionSelect.allowed(data)||
+     (profile&&(data.scope!==profile.scope||data.offline!==profile.offline))){
+   if(profile&&selectProfile===profile)revokeSelect();
+   throw Error('select_access');
+  }
+  return data;
+ }
+ profile=await call('profile');
+ async function send(packet){
+  const body=JSON.stringify(packet);
+  let reply=await call('submit',body);
+  for(let i=0;i<4&&reply.status==='submitted';i++){
+   await new Promise(done=>setTimeout(done,750));
+   if(selectProfile!==profile)throw Error('select_session');
+   reply=await call('receipt',body);
+  }
+  return reply;
+ }
+ return {profile,api:{send,history:()=>call('history')}};
+}
+function revokeSelect(){
+ if(selectOnly)endLocalSession();
+ else{resetSelect();if(currentSpace==='select')showSpace('hub')}
+}
+async function activateScopedSession(session){
+ if(session?.user?.id===ownerId)return activatePasswordSession(session);
+ const access=await scopedSelect(session);
+ if(!access||pwaSession)return false;
+ selectOnly=true;selectUid=session.user.id;selectProfile=access.profile;selectStand=access.api;
+ $('selectBack').textContent='Выйти';
+ try{localStorage.removeItem(logoutMarker)}catch{}
+ showPwaGate(false);return true;
+}
 async function activatePasswordSession(session){
  if(session?.user?.id!==ownerId||!session.access_token)return false;
  const exchanged=await pwaApi({action:'session_exchange',access_token:session.access_token});
  if(typeof exchanged.token!=='string'||!exchanged.token)return false;
  pwaSession=exchanged.token;pwaModerator=exchanged.can_moderate===true;readonly=!pwaModerator;
  resetPrivateHistory();resetPrivateFashion();
- // Only the isolated host supplies both a scoped session grant and a local capability.
- // No links are ever passed to the production API.
- if(!isTelegramClient&&window.FashionSelect?.allowed(exchanged.select)&&window.selectFixture?.offline===true){
+ const scoped=await scopedSelect(session).catch(()=>null);
+ if(scoped){
+  selectUid=session.user.id;selectProfile=scoped.profile;selectStand=scoped.api;
+  $('openSelect').classList.remove('hidden');
+ }else if(!isTelegramClient&&window.FashionSelect?.allowed(exchanged.select)&&window.selectFixture?.offline===true){
   selectProfile=exchanged.select;
   selectStand=window.selectFixture;
   $('openSelect').classList.remove('hidden');
@@ -665,10 +720,10 @@ async function restorePwaSession(){
   if(!hasSession)return;
   const session=await authSession();
   if(!session)return;
-  if(session.user?.id!==ownerId){
+  restored=await activateScopedSession(session);
+  if(!restored&&session.user?.id!==ownerId){
    const client=await authClient();await msDeadline(()=>client.auth.signOut({scope:'local'}));return;
   }
-  restored=await activatePasswordSession(session);
  }catch{
   $('pwaLoginStatus').textContent='Не удалось проверить сохранённый вход. Проверь соединение и повтори попытку.';
  }finally{
@@ -687,7 +742,7 @@ $('pwaClaim').onclick=async()=>{
   const client=await authClient();
   const result=await msDeadline(()=>client.auth.signInWithPassword({email,password}));
   if(result.error)throw result.error;
-  if(!await activatePasswordSession(result.data.session)){await msDeadline(()=>client.auth.signOut({scope:'local'}));throw Error('Аккаунт не имеет прав владельца.')}
+  if(!await activateScopedSession(result.data.session)){await msDeadline(()=>client.auth.signOut({scope:'local'}));throw Error('Аккаунт не имеет прав владельца.')}
   $('pwaCode').value='';$('pwaLoginStatus').textContent='';startAuthenticatedSpace();
  }catch(e){const msg=String(e?.message||'');$('pwaLoginStatus').textContent=/invalid login credentials/i.test(msg)?'Неверная почта или пароль. Проверь регистр пароля.':/email not confirmed/i.test(msg)?'Подтверди электронную почту в Supabase.':/Аккаунт не имеет прав владельца/.test(msg)?'Этот аккаунт не имеет доступа владельца.':'Ошибка входа: '+(msg||'проверь соединение.')}
  finally{$('pwaClaim').disabled=false}
@@ -732,7 +787,8 @@ const msRetiredSpaces=new Set(['reels','trends']);
 let currentSpace='hub',notices=null,msNoticeReturn=false,msPullController=null,editorialPublisher=null;
 function msReturnOrHub(){if(msNoticeReturn){msNoticeReturn=false;showSpace('notifications')}else showSpace('hub')}
 const showSpace=space=>{
- if(space==='select'&&(!pwaSession||!selectProfile||!selectStand))space='hub';
+ if(selectOnly)space='select';
+ if(space==='select'&&(!(pwaSession||selectOnly)||!selectProfile||!selectStand))space='hub';
  $('selectSpace').classList.toggle('hidden',space!=='select');
  if(space==='select'&&!selectView)selectView=window.FashionSelect.mount($('selectRoot'),selectProfile,selectStand);
  if(space!=='select'&&selectView){selectView.close();selectView=null}
@@ -1206,7 +1262,12 @@ $('findsSaved').onclick=()=>{
 };
 $('findsSearch').oninput=()=>findsRender();
 $('openSelect').onclick=()=>showSpace('select');
-$('selectBack').onclick=()=>showSpace('hub');
+$('selectBack').onclick=async()=>{
+ if(!selectOnly)return showSpace('hub');
+ try{localStorage.setItem(logoutMarker,'1')}catch{}
+ endLocalSession();
+ try{const client=await authClient();await msDeadline(()=>client.auth.signOut({scope:'local'}))}catch{}
+};
 $('openModa').onclick=()=>showSpace('moda');
 $('openOura').onclick=()=>showSpace('oura');
 $('openFashion').onclick=()=>{showAllFashion();showSpace('fashion')};
@@ -2182,6 +2243,7 @@ try{savedSpace=sessionStorage.getItem(msLastSpaceKey)||'hub'}catch(e){}
 const validSpaces=['finds','hub','select','moda','oura','fashion','settings','history','notifications','notificationSettings'];
 let authenticatedSpace=msRetiredSpaces.has(requestedSpace)?'hub':validSpaces.includes(requestedSpace)?requestedSpace:(validSpaces.includes(savedSpace)?savedSpace:'hub');
 function startAuthenticatedSpace(){
+ if(selectOnly){showSpace('select');return}
  showSpace(authenticatedSpace);
  editorialPublisher?.repaint();
  notices?.ready().catch(()=>{});
@@ -2202,7 +2264,7 @@ if('serviceWorker' in navigator&&location.protocol==='https:'){
  navigator.serviceWorker.register('sw.js',{updateViaCache:'none'}).catch(()=>{});
 }
 function refreshVisibleSpace(){
- if(document.hidden||!pwaSession)return;
+ if(document.hidden||(!pwaSession&&!selectOnly))return;
  if(currentSpace==='select')void selectView?.refresh();
  else if(currentSpace==='moda')load();
  else if(currentSpace==='fashion'){void loadFashion(true);fashionRecoverImages()}

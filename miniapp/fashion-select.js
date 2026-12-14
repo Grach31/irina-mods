@@ -1,11 +1,11 @@
-// Same private, fixture-only reader on both surfaces. No endpoint, credentials or background send.
+// Shared sender and history. Only the offline proof contract can render a card.
 (() => {
   'use strict';
   const utf8 = new TextEncoder();
   const maxBytes = 20 * 2048 * 4 + 1024 * 6 + 256;
   const sha = async bytes => Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',
     typeof bytes === 'string' ? utf8.encode(bytes) : bytes)), x => x.toString(16).padStart(2, '0')).join('');
-  const allowed = p => p?.offline === true && typeof p.scope === 'string' && /^[0-9a-f]{64}$/.test(p.scope);
+  const allowed = p => (p?.offline === true || (p?.offline === false && p.channel === 'select_v2')) && typeof p.scope === 'string' && /^[0-9a-f]{64}$/.test(p.scope);
   const require = ok => { if (!ok) throw Error('select_unverified'); };
   const labels = {
     submitted: 'Приём не подтверждён', waiting: 'В очереди', failed: 'Ошибка обработки',
@@ -110,7 +110,7 @@
     actions.append(add, send);
     form.append(head, links, actions, details, error, note);
     bar.append(el('strong', '', 'Заявки и черновики'), reload);
-    pane.append(form, bar, el('div', 'caption', 'Личный стенд · без публикации'), history);
+    pane.append(form, bar, el('div', 'caption', profile.offline ? 'Личный стенд · без публикации' : 'Только личные черновики'), history);
     root.replaceChildren(pane);
     try {
       const saved = JSON.parse(sessionStorage.getItem(key));
@@ -170,7 +170,7 @@
       let ok = true;
       try {
         const response = await api.history();
-        require(allowed(response) && response.scope === scope);
+        require(allowed(response) && response.offline === profile.offline && response.scope === scope);
         for (const [pos, group] of response.groups.entries()) {
           if (closed || version !== serial) return revoke(next);
           require(/^[0-9a-f]{32}$/.test(group.request_id) && group.rows.length > 0 && group.rows.length <= 20);
@@ -187,6 +187,7 @@
             title.append(el('span', 'number', String(i+1)), el('span', 'url', row.url), badge);
             item.append(title);
             if (row.status === 'fixture_confirmed') {
+              require(profile.offline === true);
               try {
                 item.append(await readCard(scope, group.request_id, row, next));
                 badge.classList.add('fs-ok');
@@ -221,7 +222,7 @@
         if (closed) return;
         const ack = await api.send(sent);
         if (closed) return;
-        require(allowed(ack) && ack.scope === scope && ack.request_id === sent.request_id && ack.sha256 === hash);
+        require(allowed(ack) && ack.offline === profile.offline && ack.scope === scope && ack.request_id === sent.request_id && ack.sha256 === hash);
         if (ack.status === 'queued' && /^[a-f0-9]{64}$/.test(ack.job_id)) {
           if (links.value === snap.links) links.value = '';
           else if (links.value.startsWith(snap.links + (snap.links.endsWith('\n') ? '' : '\n'))) {
