@@ -2264,7 +2264,7 @@ if('serviceWorker' in navigator&&location.protocol==='https:'){
  navigator.serviceWorker.register('sw.js',{updateViaCache:'none'}).catch(()=>{});
 }
 function refreshVisibleSpace(){
- if(document.hidden||(!pwaSession&&!selectOnly))return;
+ if(document.hidden||(!pwaSession&&!(currentSpace==='select'&&selectOnly)))return;
  if(currentSpace==='select')void selectView?.refresh();
  else if(currentSpace==='moda')load();
  else if(currentSpace==='fashion'){void loadFashion(true);fashionRecoverImages()}
