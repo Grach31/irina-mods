@@ -28,6 +28,21 @@ grant select on members to participant, collector, confirmer, publisher;
 create function active() returns boolean language sql stable as
   $$ select exists(select from members) $$;
 
+-- Only the isolated data owner can withdraw a stored JPEG. Do not edit the sealed
+-- package or issue a replacement receipt. Affected rows keep their original link.
+create function visible_history(package jsonb, withdrawn text[]) returns jsonb
+language sql immutable strict as $$
+  select case when cardinality(withdrawn)=0 then package else
+    jsonb_set(package,'{rows}',(
+      select jsonb_agg(case
+        when ((entry->'draft'->>'body')::jsonb->'files') ?| withdrawn
+          or ((entry->'draft'->>'body')::jsonb->'photo'->>'jpeg_sha256')=any(withdrawn)
+        then (entry-'draft')||jsonb_build_object('status','rejected','reason','media_denied')
+        else entry end order by position)
+      from jsonb_array_elements(package->'rows') with ordinality as items(entry,position)
+    )) end
+$$;
+
 create sequence turn;
 create table packets(
   uid text default actor(), id text check(id ~ '^[0-9a-f]{32}$'),
@@ -37,6 +52,8 @@ create table packets(
   expires bigint generated always as (issued+300) stored,
   ticket bigint default nextval('turn'), offers int not null default 0 check(offers between 0 and 3),
   ack jsonb, result jsonb,
+  withdrawn text[] not null default '{}',
+  visible_result jsonb generated always as (visible_history(result,withdrawn)) stored,
   admitted boolean generated always as (ack->>'status'='queued') stored,
   finished boolean generated always as (result is not null) stored,
   primary key(uid,id),
@@ -52,7 +69,7 @@ create policy offer on packets for update to collector, confirmer
   with check(uid=actor() and active() and tick()>=issued and tick()<expires);
 grant usage on sequence turn to participant,collector;
 grant insert(id,body) on packets to participant;
-grant select(uid,id,body,fingerprint,issued,expires,ack,result) on packets to participant;
+grant select(uid,id,body,fingerprint,issued,expires,ack,visible_result) on packets to participant;
 grant select(uid,id,body,fingerprint,issued,expires,offers,ticket,finished) on packets to collector;
 grant update(ticket,offers) on packets to collector;
 grant select(uid,id,ack,fingerprint,result,expires,issued) on packets to confirmer;

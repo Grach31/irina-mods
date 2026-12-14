@@ -66,7 +66,7 @@ async function grant(uid){
       return receipt(id,hash(body));
     },
     async read(){
-      const groups=await sql(`select coalesce(jsonb_agg(coalesce(result,jsonb_build_object('request_id',id,
+      const groups=await sql(`select coalesce(jsonb_agg(coalesce(visible_result,jsonb_build_object('request_id',id,
           'rows',(select jsonb_agg(jsonb_build_object('index',i-1,'url',url,'status',
             case when ack->>'status'='rejected' then 'rejected'
                  when tick()>=expires then case when ack is null then 'expired' else 'expired_after_ack' end
