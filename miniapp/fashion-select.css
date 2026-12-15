@@ -1,0 +1,97 @@
+.fs-pane {
+  --fs-paper: var(--panel, #fffaf7);
+  --fs-border: var(--line-strong, #e1d4ca);
+  --fs-ink: var(--text, #342523);
+  --fs-sub: var(--muted, #77605a);
+  --fs-link: var(--accent, #7a403e);
+  --fs-action: var(--on-accent, white);
+  color: var(--fs-ink);
+  width: min(100%, 880px);
+  margin: 0 auto;
+  font: 15px/1.5 var(--font-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif);
+  text-align: left;
+}
+.fs-pane * { box-sizing: border-box; }
+.fs-pane .fs-bar { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.fs-pane > .fs-bar { margin: 20px 0 0; font-size: 18px; }
+.fs-form, .fs-batch {
+  background: var(--fs-paper);
+  border: 1px solid var(--fs-border);
+  border-radius: 18px;
+  margin-top: 14px;
+}
+.fs-form { position: sticky; top: 8px; z-index: 3; padding: 14px 18px; box-shadow: 0 6px 20px #0001; }
+.fs-count, .fs-number { color: var(--fs-sub); font-variant-numeric: tabular-nums; }
+.fs-pane .fs-links, .fs-pane .fs-wish {
+  display: block;
+  width: 100%;
+  color: inherit;
+  background: transparent;
+  padding: 11px 12px;
+  font-family: inherit;
+  font-size: 16px;
+  line-height: 1.4;
+  border: 1px solid var(--fs-border);
+  border-radius: 10px;
+  margin: 8px 0 12px;
+  resize: vertical;
+  max-height: 26vh;
+  overflow: auto;
+  overflow-wrap: anywhere;
+}
+.fs-pane :focus-visible { outline: 2px solid var(--fs-link); outline-offset: 2px; }
+.fs-pane button {
+  width: auto;
+  min-height: 44px;
+  border-radius: 11px;
+  border: 1px solid var(--fs-link);
+  color: var(--fs-link);
+  background: transparent;
+  font: inherit;
+  font-weight: 600;
+  padding: 8px 14px;
+  cursor: pointer;
+  letter-spacing: normal;
+  text-transform: none;
+}
+.fs-pane button.fs-send { background: var(--fs-link); color: var(--fs-action); }
+.fs-pane button:disabled { opacity: .46; cursor: default; }
+.fs-pane button.fs-reload { font-size: 14px; border: 0; padding: 0 2px; }
+.fs-pane summary { cursor: pointer; color: var(--fs-sub); font-size: 14px; padding-top: 10px; }
+.fs-caption, .fs-note, .fs-error, .fs-empty { color: var(--fs-sub); font-size: 14px; }
+.fs-note:not(:empty), .fs-error:not(:empty) { margin-top: 8px; }
+.fs-error { color: var(--danger, #ac3434); }
+.fs-pane .fs-batch-title { margin: 0; font: inherit; font-weight: 600; padding: 14px 18px; }
+.fs-item { border-top: 1px solid var(--fs-border); padding: 16px 18px; }
+.fs-row { display: flex; align-items: baseline; gap: 12px; font-size: 13px; }
+.fs-url { flex: 1; overflow-wrap: anywhere; color: var(--fs-sub); }
+.fs-badge { font-weight: 600; max-width: 46%; }
+.fs-badge.fs-ok { color: var(--enabled, #346551); }
+.fs-card { display: flex; align-items: flex-start; gap: 18px; margin-top: 14px; }
+.fs-gallery { flex: 0 0 30%; display: flex; overflow: auto; gap: 6px; scroll-snap-type: x mandatory; }
+.fs-gallery img { width: 100%; flex: none; object-fit: contain; max-height: 320px; border-radius: 12px; scroll-snap-align: start; }
+.fs-copy { min-width: 0; overflow-wrap: anywhere; }
+.fs-copy h3 { margin: 6px 0; font-size: 21px; line-height: 1.25; }
+.fs-copy p { margin: 6px 0; line-height: 1.6; white-space: pre-line; }
+.fs-meta, .fs-source { color: var(--fs-link); font-size: 14px; }
+.fs-source { display: inline-block; padding: 8px 0; }
+#selectSpace { position: fixed; inset: 0; z-index: 8; overflow: auto; background: var(--bg);
+  padding: calc(env(safe-area-inset-top) + 10px) 12px calc(env(safe-area-inset-bottom) + 22px); }
+#selectSpace .fs-top { display: flex; align-items: center; gap: 12px; max-width: 880px; margin: auto;
+  font: 23px/1.25 Georgia, serif; }
+#selectSpace .fs-top button { min-height: 44px; padding: 0; font: 14px system-ui; color: inherit; background: none; border: 0; }
+[data-ms-theme=dark] .fs-pane { --fs-paper: #302629; --fs-ink: #fff6f1; --fs-border: #5a4946;
+  --fs-sub: #d3bfb9; --fs-link: #ffd1c2; --fs-action: #352423; --enabled: #9adeb0; --danger: #ffada6; }
+@media (max-width: 760px) {
+  #modules-section .fs-form { top: 62px; }
+  .fs-form, .fs-item { padding: 12px; }
+  .fs-pane button { font-size: 14px; padding: 7px 10px; }
+  .fs-row { display: grid; grid-template-columns: auto 1fr; gap: 4px 10px; }
+  .fs-badge { grid-column: 2; max-width: none; }
+  .fs-card { flex-direction: column; gap: 12px; }
+  .fs-gallery { width: 100%; }
+  .fs-gallery img { max-height: 250px; }
+}
+@media (max-height: 560px) {
+  .fs-form { max-height: 65vh; overflow: auto; }
+}

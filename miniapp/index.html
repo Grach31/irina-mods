@@ -374,6 +374,7 @@ body>nav.nav{display:none!important}
 #modaShell #published{cursor:pointer}
 </style>
 <link rel="stylesheet" href="myspace-editorial.css?v=20261207-clean">
+<link rel="stylesheet" href="fashion-select.css">
 </head><body>
 <div id="pullIndicator" role="status" aria-live="polite"><div class="pull-ring"></div><span id="pullMessage">Обновляю…</span></div><section class="pwa-boot" id="pwaBoot" role="status" aria-label="Загрузка My Space"><div class="pwa-boot-brand">My Space.</div></section><section class="pwa-gate hidden" id="pwaGate" style="display:none">
 <div class="pwa-gate-card">
@@ -387,8 +388,13 @@ body>nav.nav{display:none!important}
 <p id="pwaLoginStatus" aria-live="polite">Вход защищён Supabase Auth.</p>
 </div>
 </section>
+<section id="selectSpace" class="hidden" aria-label="Fashion Select">
+ <div class="fs-top"><button type="button" id="selectBack">‹ Все разделы</button>Fashion Select</div>
+ <div id="selectRoot"></div>
+</section>
 <section class="hub" id="hub"><div class="hub-header"><button type="button" class="hub-settings-trigger hub-notification-trigger" id="openNotifications" aria-label="Уведомления"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M18 8a6 6 0 0 0-12 0c0 7-3 7-3 9h18c0-2-3-2-3-9M10 21h4"/></svg><span class="ms-notice-badge" id="noticeBadge" hidden></span></button><button type="button" class="hub-settings-trigger" id="openSettings" aria-label="Настройки" title="Настройки"><svg class="ms-icon" aria-hidden="true" viewBox="0 0 24 24"><path d="M20 21v-2a5 5 0 00-5-5H9a5 5 0 00-5 5v2m12-13a4 4 0 11-8 0 4 4 0 018 0z"/></svg></button><h1 class="hub-logo">My Space</h1>
 </div><div class="hub-cards">
+<button type="button" id="openSelect" class="hub-card hub-card-moda hidden"><span class="hub-visual"><img src="assets/editorial/moda.webp" alt="" loading="lazy" decoding="async"></span><span class="hub-card-body"><strong>Fashion Select</strong><small>Товары и новости по ссылкам</small></span></button>
 <button type="button" id="openModa" class="hub-card hub-card-moda"><span class="hub-visual"><img src="assets/editorial/moda.webp" alt="" loading="eager" decoding="async"></span><span class="hub-card-body"><strong>Moda</strong><small>Твой персональный модный гид</small></span></button>
 <button type="button" id="openFinds" class="hub-card hub-card-finds"><span class="hub-visual"><img src="assets/editorial/finds.webp" alt="" loading="eager" decoding="async"></span><span class="hub-card-body"><strong>Находки из Китая</strong><small>Находки AliExpress на Wildberries</small></span></button>
 <button type="button" id="openOura" class="hub-card hub-card-oura"><span class="hub-visual"><img src="assets/editorial/oura.webp" alt="" loading="eager" decoding="async"></span><span class="hub-card-body"><strong>Oura Ring</strong><small>Умное кольцо для твоего баланса</small></span></button>
@@ -554,6 +560,7 @@ body>nav.nav{display:none!important}
 <button class="gallery-arrow gallery-next" id="galleryNext" type="button" aria-label="Следующее фото" hidden><svg width="20" height="26" viewBox="0 0 20 26" fill="none" aria-hidden="true"><path d="m6 4 9 9-9 9" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"/></svg></button>
 <div class="gallery-dots" id="galleryDots" role="group" aria-label="Номера фотографий" hidden></div>
 </div><div class="detail-contents"><span class="eyebrow" id="detailType"></span><h1 class="detail-title" id="detailTitle"></h1><div class="post-text" id="postText"></div></div></div><div class="detail-actions" id="actions"></div></div>
+<script src="fashion-select.js"></script>
 <script src="network.js?v=20261128"></script>
 <script src="notifications.js?v=20261207-clean"></script>
 <script src="gestures.js?v=20261114-1"></script>
@@ -572,6 +579,14 @@ async function publishApi(payload,signal){
 const $=id=>document.getElementById(id);let state={},items=[],active=null,mode='pending';
 let isTelegramClient=false;
 const ownerId='9983fe8e-9a69-4ed5-b8ec-f8e056c2f280';
+let selectView=null,selectProfile=null,selectStand=null,selectOnly=false,selectUid=null;
+function resetSelect(){
+ selectView?.close(true);
+ if(selectProfile)try{sessionStorage.removeItem('fashion-select.v2.'+selectProfile.scope)}catch{}
+ selectProfile=selectView=selectStand=selectUid=null;selectOnly=false;
+ $('selectBack').textContent='‹ Все разделы';
+ $('openSelect').classList.add('hidden');
+}
 let pwaSession='';
 let pwaModerator=false;
 let readonly=true;
@@ -596,8 +611,9 @@ function authClient(){
    }},
    auth:{persistSession:true,autoRefreshToken:true,storageKey:authStorageKey}
   });
-  client.auth.onAuthStateChange?.(event=>{
-   if(event==='SIGNED_OUT'&&pwaSession)endLocalSession();
+  client.auth.onAuthStateChange?.((event,next)=>{
+   if((event==='SIGNED_OUT'&&(pwaSession||selectOnly))||
+      (selectUid&&next?.user?.id&&next.user.id!==selectUid))endLocalSession();
   });
   return client;
  })().catch(e=>{authClientPromise=null;throw e});
@@ -617,12 +633,72 @@ async function authAccessToken(){
  const session=await authSession();
  return pwaSession&&session?.user?.id===ownerId?session.access_token:'';
 }
+// Separate from the owner exchange. A deployment hint can request verification only.
+async function scopedSelect(session){
+ if(isTelegramClient||!session?.access_token||session.user?.app_metadata?.select_channel!=='v2')return null;
+ const uid=session.user.id;
+ const expected=Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',
+  new TextEncoder().encode(JSON.stringify(['select-profile',uid])))),v=>v.toString(16).padStart(2,'0')).join('');
+ let profile;
+ async function call(op,body){
+  const current=await authSession();
+  if(!current?.access_token||current.user?.id!==uid){
+   if(profile&&selectProfile===profile)revokeSelect();
+   throw Error('select_session');
+  }
+  const {response,data}=await msRequestJSON(PWA_API+'?select='+op,{
+   method:'POST',headers:{Authorization:'Bearer '+current.access_token,'Content-Type':'application/json'},
+   cache:'no-store',redirect:'error',credentials:'omit',signal:authScope.signal,body
+  },12000);
+  if(!response.ok&&![401,403].includes(response.status))throw Error('select_unconfirmed');
+  if(!response.ok||data?.channel!=='select_v2'||data.scope!==expected||!window.FashionSelect.allowed(data)||
+     (profile&&(data.scope!==profile.scope||data.offline!==profile.offline))){
+   if(profile&&selectProfile===profile)revokeSelect();
+   throw Error('select_access');
+  }
+  return data;
+ }
+ profile=await call('profile');
+ async function send(packet){
+  const body=JSON.stringify(packet);
+  let reply=await call('submit',body);
+  for(let i=0;i<4&&reply.status==='submitted';i++){
+   await new Promise(done=>setTimeout(done,750));
+   if(selectProfile!==profile)throw Error('select_session');
+   reply=await call('receipt',body);
+  }
+  return reply;
+ }
+ return {profile,api:{send,receipt:packet=>call('receipt',JSON.stringify(packet)),history:()=>call('history')}};
+}
+function revokeSelect(){
+ if(selectOnly)endLocalSession();
+ else{resetSelect();if(currentSpace==='select')showSpace('hub')}
+}
+async function activateScopedSession(session){
+ if(session?.user?.id===ownerId)return false;
+ const access=await scopedSelect(session);
+ if(!access||pwaSession)return false;
+ selectOnly=true;selectUid=session.user.id;selectProfile=access.profile;selectStand=access.api;
+ $('selectBack').textContent='Выйти';
+ try{localStorage.removeItem(logoutMarker)}catch{}
+ showPwaGate(false);return true;
+}
 async function activatePasswordSession(session){
  if(session?.user?.id!==ownerId||!session.access_token)return false;
  const exchanged=await pwaApi({action:'session_exchange',access_token:session.access_token});
  if(typeof exchanged.token!=='string'||!exchanged.token)return false;
  pwaSession=exchanged.token;pwaModerator=exchanged.can_moderate===true;readonly=!pwaModerator;
  resetPrivateHistory();resetPrivateFashion();
+ const scoped=await scopedSelect(session).catch(()=>null);
+ if(scoped){
+  selectUid=session.user.id;selectProfile=scoped.profile;selectStand=scoped.api;
+  $('openSelect').classList.remove('hidden');
+ }else if(!isTelegramClient&&window.FashionSelect?.allowed(exchanged.select)&&window.selectFixture?.offline===true){
+  selectProfile=exchanged.select;
+  selectStand=window.selectFixture;
+  $('openSelect').classList.remove('hidden');
+ }else resetSelect();
  try{localStorage.removeItem(logoutMarker)}catch{}
  showPwaGate(false);return true;
 }
@@ -644,10 +720,11 @@ async function restorePwaSession(){
   if(!hasSession)return;
   const session=await authSession();
   if(!session)return;
-  if(session.user?.id!==ownerId){
+  if(session.user?.id===ownerId)restored=await activatePasswordSession(session);
+  else restored=await activateScopedSession(session);
+  if(!restored&&session.user?.id!==ownerId){
    const client=await authClient();await msDeadline(()=>client.auth.signOut({scope:'local'}));return;
   }
-  restored=await activatePasswordSession(session);
  }catch{
   $('pwaLoginStatus').textContent='Не удалось проверить сохранённый вход. Проверь соединение и повтори попытку.';
  }finally{
@@ -666,7 +743,9 @@ $('pwaClaim').onclick=async()=>{
   const client=await authClient();
   const result=await msDeadline(()=>client.auth.signInWithPassword({email,password}));
   if(result.error)throw result.error;
-  if(!await activatePasswordSession(result.data.session)){await msDeadline(()=>client.auth.signOut({scope:'local'}));throw Error('Аккаунт не имеет прав владельца.')}
+  const session=result.data.session;
+  const accepted=session?.user?.id===ownerId ? await activatePasswordSession(session) : await activateScopedSession(session);
+  if(!accepted){await msDeadline(()=>client.auth.signOut({scope:'local'}));throw Error('Аккаунт не имеет прав владельца.')}
   $('pwaCode').value='';$('pwaLoginStatus').textContent='';startAuthenticatedSpace();
  }catch(e){const msg=String(e?.message||'');$('pwaLoginStatus').textContent=/invalid login credentials/i.test(msg)?'Неверная почта или пароль. Проверь регистр пароля.':/email not confirmed/i.test(msg)?'Подтверди электронную почту в Supabase.':/Аккаунт не имеет прав владельца/.test(msg)?'Этот аккаунт не имеет доступа владельца.':'Ошибка входа: '+(msg||'проверь соединение.')}
  finally{$('pwaClaim').disabled=false}
@@ -700,6 +779,7 @@ function resetPrivateHistory(){
  const root=document.getElementById('historyItems');if(root)root.replaceChildren();
 }
 function endLocalSession(){
+ resetSelect();
  pwaSession='';pwaModerator=false;readonly=true;authScope.abort();authScope=new AbortController();
  notices?.reset();resetModa();editorialPublisher?.reset();resetPrivateHistory();resetPrivateFashion();
  ouraSelectedDate=null;renderOura({});ouraLive=null;setValue('ouraDate','-');setValue('ouraStatus','');
@@ -710,6 +790,11 @@ const msRetiredSpaces=new Set(['reels','trends']);
 let currentSpace='hub',notices=null,msNoticeReturn=false,msPullController=null,editorialPublisher=null;
 function msReturnOrHub(){if(msNoticeReturn){msNoticeReturn=false;showSpace('notifications')}else showSpace('hub')}
 const showSpace=space=>{
+ if(selectOnly)space='select';
+ if(space==='select'&&(!(pwaSession||selectOnly)||!selectProfile||!selectStand))space='hub';
+ $('selectSpace').classList.toggle('hidden',space!=='select');
+ if(space==='select'&&!selectView)selectView=window.FashionSelect.mount($('selectRoot'),selectProfile,selectStand);
+ if(space!=='select'&&selectView){selectView.close();selectView=null}
  if(msRetiredSpaces.has(space)){msNoticeReturn=false;space='hub'}
  msPullController?.cancel();
  if(space!==currentSpace){
@@ -962,7 +1047,8 @@ function msRefreshCurrent(){
  const request=Promise.resolve().then(async()=>{
  try{
   let ok=true;
-  if(space==='moda')ok=await load({refresh:true});
+  if(space==='select')ok=await selectView?.refresh();
+  else if(space==='moda')ok=await load({refresh:true});
   else if(space==='finds')ok=await findsLoad();
   else if(space==='oura')ok=await loadOura();
   else if(space==='fashion')ok=await loadFashion(true);
@@ -1178,6 +1264,13 @@ $('findsSaved').onclick=()=>{
  findsSavedOnly=!findsSavedOnly;$('findsSearch').value='';findsRender();
 };
 $('findsSearch').oninput=()=>findsRender();
+$('openSelect').onclick=()=>showSpace('select');
+$('selectBack').onclick=async()=>{
+ if(!selectOnly)return showSpace('hub');
+ try{localStorage.setItem(logoutMarker,'1')}catch{}
+ endLocalSession();
+ try{const client=await authClient();await msDeadline(()=>client.auth.signOut({scope:'local'}))}catch{}
+};
 $('openModa').onclick=()=>showSpace('moda');
 $('openOura').onclick=()=>showSpace('oura');
 $('openFashion').onclick=()=>{showAllFashion();showSpace('fashion')};
@@ -2150,9 +2243,10 @@ notices=new window.MySpaceNotifications({token:authAccessToken,authorized:()=>!!
 const requestedSpace=new URLSearchParams(location.search).get('space');
 let savedSpace='hub';
 try{savedSpace=sessionStorage.getItem(msLastSpaceKey)||'hub'}catch(e){}
-const validSpaces=['finds','hub','moda','oura','fashion','settings','history','notifications','notificationSettings'];
+const validSpaces=['finds','hub','select','moda','oura','fashion','settings','history','notifications','notificationSettings'];
 let authenticatedSpace=msRetiredSpaces.has(requestedSpace)?'hub':validSpaces.includes(requestedSpace)?requestedSpace:(validSpaces.includes(savedSpace)?savedSpace:'hub');
 function startAuthenticatedSpace(){
+ if(selectOnly){showSpace('select');return}
  showSpace(authenticatedSpace);
  editorialPublisher?.repaint();
  notices?.ready().catch(()=>{});
@@ -2173,8 +2267,9 @@ if('serviceWorker' in navigator&&location.protocol==='https:'){
  navigator.serviceWorker.register('sw.js',{updateViaCache:'none'}).catch(()=>{});
 }
 function refreshVisibleSpace(){
- if(document.hidden||!pwaSession)return;
- if(currentSpace==='moda')load();
+ if(document.hidden||(!pwaSession&&!(currentSpace==='select'&&selectOnly)))return;
+ if(currentSpace==='select')void selectView?.refresh();
+ else if(currentSpace==='moda')load();
  else if(currentSpace==='fashion'){void loadFashion(true);fashionRecoverImages()}
  else refreshVisibleOura();
 }

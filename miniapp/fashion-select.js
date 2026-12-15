@@ -1,0 +1,376 @@
+// Shared sender and history. Independent fixture and recipient-bound private proofs.
+(() => {
+  'use strict';
+  const utf8 = new TextEncoder();
+  const maxBytes = 20 * 2048 * 4 + 1024 * 6 + 256;
+  const sha = async bytes => Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',
+    typeof bytes === 'string' ? utf8.encode(bytes) : bytes)), x => x.toString(16).padStart(2, '0')).join('');
+  const allowed = p => (p?.offline === true || (p?.offline === false && p.channel === 'select_v2')) && typeof p.scope === 'string' && /^[0-9a-f]{64}$/.test(p.scope);
+  const require = ok => { if (!ok) throw Error('select_unverified'); };
+  const labels = {
+    expired: 'Срок приёма истёк', expired_after_ack: 'Обработка остановлена по сроку. Приём подтверждён',
+    submitted: 'Приём не подтверждён', waiting: 'В очереди', failed: 'Ошибка обработки',
+    invalid: 'Проверьте ссылку', unsupported: 'Тип не подтверждён', denied: 'Нет разрешения',
+    edited: 'Ожидает проверки', partial: 'Недостаточно данных', rejected: 'Отклонено',
+    unavailable: 'Источник недоступен', delivery_uncertain: 'Чтение не подтверждено',
+    fixture_confirmed: 'Приватный черновик', private_confirmed: 'Приватный черновик'
+  };
+  const reasons = {
+    private_preview: 'Приватный черновик без редактуры',
+    media_denied: 'Нет разрешения на фото', photo_robots_denied: 'Сайт запрещает загрузку фото',
+    photo_access_denied: 'Сайт ограничил доступ к фото', photo_unavailable: 'Фото недоступно',
+    photo_limit: 'Превышен лимит загрузки фото',
+    photo_identity_conflict: 'Кадр не совпадает с подтверждённым',
+    photo_readback_missing: 'Сохранение фото не подтверждено',
+    photo_rights_unknown: 'Страница прочитана. Права на фото не подтверждены',
+    out_of_stock: 'Нет в наличии', product_not_proven: 'Страница товара не подтверждена',
+    selected_variant_conflict: 'Вариант товара не совпадает', product_identity_conflict: 'Товар не совпадает',
+    availability_unknown: 'Наличие не подтверждено', availability_conflict: 'Сведения о наличии расходятся',
+    offer_identity_conflict: 'Не подтверждена принадлежность цены', conflicting_price: 'Цены расходятся',
+    canonical_conflict: 'Адрес страницы не совпадает', product_ambiguous: 'Не удалось выбрать один товар',
+    price_time_unverified: 'Срок действия цены не подтверждён', unconfirmed_price: 'Цена не подтверждена',
+    missing_price: 'Цена не указана', conditional_price: 'Указана только цена с условием',
+    source_review_required: 'Чтение источника не согласовано', read_denied: 'Нет разрешения на чтение',
+    robots_disallowed: 'Сайт запрещает чтение страницы', redirect_denied: 'Переход на другую страницу запрещён',
+    host_unavailable: 'Чтение сайта остановлено', page_unavailable: 'Страница недоступна',
+    access_challenge: 'Требуется подтверждение доступа', access_restricted: 'Сайт ограничил доступ',
+    visible_price_conflict: 'Цены расходятся', missing_photo: 'Нет подтверждённого фото',
+    missing_body: 'Нет текста статьи', article_body_ambiguous: 'Текст статьи неоднозначен',
+    product_history: 'Товар уже в истории', editor_outcome_unknown: 'Результат редактуры неизвестен',
+    timeout: 'Превышено время ожидания', http_503: 'Источник временно недоступен'
+  };
+  function el(tag, cls, text) {
+    const n = document.createElement(tag);
+    if (cls) n.className = 'fs-' + cls;
+    if (text != null) n.textContent = text;
+    return n;
+  }
+  function button(cls, text) {
+    const b = el('button', cls, text);
+    b.type = 'button';
+    return b;
+  }
+  function revoke(blobs) { blobs.forEach(url => URL.revokeObjectURL(url)); }
+
+  async function localImage(bytes, photo, alt, blobs) {
+    const img = el('img');
+    img.alt = alt;
+    const src = URL.createObjectURL(new Blob([bytes], {type:'image/jpeg'}));
+    blobs.push(src);
+    await new Promise((resolve, reject) => {
+      img.onload = resolve;
+      img.onerror = reject;
+      img.src = src;
+    });
+    require(img.naturalWidth === photo.width && img.naturalHeight === photo.height);
+    return img;
+  }
+
+  async function readPreview(profile, id, row, blobs) {
+    const {scope, offline} = profile;
+    const {body, binding, jpeg} = row.draft;
+    const value = JSON.parse(body);
+    const factsOnly = value.version === 'select_link_facts_v1';
+    if (factsOnly) {
+      const r = row.draft.receipt;
+      require(value.offline === offline && r.offline === offline && value.recipient === scope &&
+        r.recipient === scope && r.version === value.version && r.sha256 === await sha(body) &&
+        r.request_sha256 === value.request_sha256 && /^[a-f0-9]{64}$/.test(value.request_sha256) &&
+        value.facts.url === row.url && value.status === row.status && value.evidence.by_link === true &&
+        Number.isSafeInteger(value.observed) && Number.isSafeInteger(r.expires) && value.expires === r.expires &&
+        value.observed < value.expires && (offline || Date.now() < value.expires * 1000) &&
+        !value.photo && !value.photos && !value.files && jpeg === null);
+    } else require(offline === true && value.offline === true && value.version === 'select_preview_v1');
+    require(await sha(JSON.stringify([scope, id, row.index, await sha(body)])) === binding &&
+      value.accepted === false &&
+      value.storage_allowed === false && value.publication_allowed === false &&
+      value.index === row.index && value.url === row.url && value.reason === row.reason);
+    const f = value.facts, photo = value.photo, url = new URL(row.url);
+    require(url.protocol === 'https:' && !url.username && !url.password && f.sku && f.name &&
+      (!f.price_rub || f.currency === 'RUB') && Boolean(photo) === (row.reason === 'private_preview'));
+    const card = el('div', 'preview'), copy = el('div', 'copy');
+    if (photo) {
+      require(row.status === 'partial' && photo.profile === 'moda_product' && jpeg.length <= 506668);
+      const bytes = Uint8Array.from(atob(jpeg), c => c.charCodeAt(0));
+      require(bytes.length === photo.bytes && await sha(bytes) === photo.jpeg_sha256);
+      const img = await localImage(bytes, photo, f.name + ' · ' + f.sku, blobs);
+      const gallery = el('div', 'gallery');
+      gallery.append(img);
+      card.append(gallery);
+    } else require(jpeg === null);
+    const link = el('a', 'source', 'Открыть источник ↗');
+    link.href = row.url;
+    link.rel = 'noopener noreferrer';
+    link.target = '_blank';
+    const meta = [f.sku, f.color, f.price_rub && f.price_rub + ' ₽',
+      ...f.conditional_rub.map(p => p + ' ₽ при условии'),
+      f.availability === 'InStock' ? 'В наличии' : ''];
+    if (factsOnly) {
+      meta.unshift('Без фото');
+      if (!f.price_rub) meta.push('Цена не подтверждена');
+      meta.push('Проверено ' + new Date(value.observed * 1000)
+        .toLocaleDateString('ru-RU', {timeZone:'Europe/Moscow'}));
+    }
+    copy.append(el('div', 'meta', meta.filter(Boolean).join(' · ')), el('h3', '', f.name), link);
+    card.append(copy);
+    return card;
+  }
+
+  async function readCard(profile, id, row, blobs) {
+    const {scope, offline} = profile, observed = row.status === 'private_confirmed';
+    const {receipt:r, body, manifest, binding} = row.draft;
+    if (observed) {
+      require(r.version === 'select_private_receipt_v1' && r.offline === offline && r.recipient === scope &&
+        Number.isSafeInteger(r.expires) && (offline || Date.now() < r.expires * 1000));
+    } else require(offline === true && r.offline === true && r.version === 'select_fixture_receipt_v1');
+    require(
+      await sha(body) === r.sha256 && await sha(manifest) === r.manifest_sha256 &&
+      await sha(JSON.stringify([scope, id, row.index, r.card_id, r.sha256])) === binding);
+    const {manifest:m, files} = JSON.parse(body);
+    require(JSON.stringify(m) === JSON.stringify(JSON.parse(manifest)) &&
+      m.version === (observed ? 'select_private_v1' : 'select_local_v1') &&
+      m.mode === 'private_fashion_select' && m.offline === offline &&
+      m.publication_status === 'unpublished' && m.storage_allowed === (observed && !offline) &&
+      m.publication_allowed === false &&
+      m.url === row.url && m.facts.url === row.url && m.index === row.index && m.card_id === r.card_id &&
+      m.references.item_id === r.card_id && m.references.format === m.format &&
+      m.references.group_id === m.group_id && await sha(JSON.stringify([m.group_id, row.index])) === r.card_id &&
+      m.photos.length === Object.keys(files).length);
+    const url = new URL(m.url), moda = m.format === 'select_moda', f = m.facts;
+    if (observed) require(moda && Number.isSafeInteger(m.observed) && m.observed < m.expires &&
+      m.photos.every(p => p.local_only === offline) && m.recipient === scope && m.expires === r.expires &&
+      m.request_sha256 === r.request_sha256 && /^[a-f0-9]{64}$/.test(m.request_sha256) &&
+      m.rights.private_copy === true && m.rights.private_display === true && m.rights.transfer === false &&
+      m.rights.publish === false && f.sku && f.variant_id && f.color && f.availability === 'InStock' &&
+      f.currency === 'RUB' && m.photos.length >= 2 && m.photos.length <= 3);
+    require(url.protocol === 'https:' && !url.username && !url.password &&
+      (moda ? m.currency === 'RUB' && f.price_rub != null && m.photos.length :
+        m.format === 'select_fashion_daily' && m.date === f.published_at));
+    const card = el('div', 'card'), copy = el('div', 'copy'), gallery = el('div', 'gallery');
+    const seen = new Set();
+    for (const p of m.photos) {
+      const bytes = Uint8Array.from(atob(files[p.jpeg_sha256]), c => c.charCodeAt(0));
+      require(!seen.has(p.jpeg_sha256) && p.owner === row.url && await sha(bytes) === p.jpeg_sha256);
+      seen.add(p.jpeg_sha256);
+      const img = await localImage(bytes, p, f.name || m.title, blobs);
+      gallery.append(img);
+    }
+    const meta = moda ? ['Товар', f.shop, f.price_rub + ' ₽', f.sku, f.color] :
+      ['Новость', f.source, f.published_at ? 'Опубликовано ' + f.published_at : 'Дата публикации неизвестна'];
+    if (observed) meta.push('Проверено ' + new Date(m.observed * 1000)
+      .toLocaleDateString('ru-RU', {timeZone:'Europe/Moscow'}));
+    const link = el('a', 'source', 'Открыть источник ↗');
+    link.href = m.url;
+    link.rel = 'noopener noreferrer';
+    link.target = '_blank';
+    copy.append(el('div', 'meta', meta.filter(Boolean).join(' · ')), el('h3', '', m.title),
+      el('p', '', m.text), link);
+    if (seen.size) card.append(gallery);
+    card.append(copy);
+    return card;
+  }
+
+  function mount(root, profile, api) {
+    require(allowed(profile));
+    const scope = profile.scope, key = 'fashion-select.v2.' + scope;
+    const pane = el('div', 'pane'), form = el('div', 'form'), links = el('textarea', 'links');
+    const count = el('output', 'count'), add = button('add', '＋ Добавить ссылку');
+    const send = button('send', 'Отправить'), note = el('div', 'note'), error = el('div', 'error');
+    const details = el('details'), wishes = el('input', 'wish'), actions = el('div', 'bar');
+    const head = el('div', 'bar'), bar = el('div', 'bar'), reload = button('reload', 'Обновить');
+    const history = el('div', 'history');
+    let closed = false, busy = false, pending = null, serial = 0, blobs = [];
+    count.setAttribute('aria-live', 'polite');
+    error.setAttribute('role', 'alert');
+    note.setAttribute('role', 'status');
+    links.setAttribute('aria-label', 'Ссылки');
+    links.rows = 3;
+    links.placeholder = 'Вставьте одну или несколько ссылок\nКаждую с новой строки';
+    wishes.placeholder = 'Например, коротко';
+    wishes.setAttribute('aria-label', 'Пожелание');
+    for (const field of [links, wishes]) {
+      field.spellcheck = false;
+      field.autocomplete = 'off';
+      field.autocapitalize = 'off';
+      field.setAttribute('autocorrect', 'off');
+    }
+    head.append(el('strong', '', 'Ссылки'), count);
+    details.append(el('summary', '', 'Пожелание к подборке'), wishes);
+    actions.append(add, send);
+    form.append(head, links, actions, details, error, note);
+    bar.append(el('strong', '', 'Заявки и черновики'), reload);
+    pane.append(form, bar, el('div', 'caption', profile.offline ? 'Личный стенд · без публикации' : 'Только личные черновики'), history);
+    root.replaceChildren(pane);
+    try {
+      const saved = JSON.parse(sessionStorage.getItem(key));
+      if (saved) {
+        links.value = saved.links;
+        wishes.value = saved.wishes;
+        pending = saved.pending;
+      }
+    } catch { note.textContent = 'Хранилище вкладки недоступно.'; }
+    function save() {
+      try {
+        sessionStorage.setItem(key, JSON.stringify({links:links.value, wishes:wishes.value, pending}));
+        return true;
+      } catch {
+        note.textContent = 'Не удалось сохранить ввод в этой вкладке.';
+        return false;
+      }
+    }
+    function packet(id) {
+      return {version:2, request_id:id, urls:links.value.split('\n').filter(line => line.trim()), wishes:wishes.value};
+    }
+    function update() {
+      const sample = packet('0'.repeat(32)), n = sample.urls.length;
+      count.textContent = n + '/20';
+      error.textContent = n > 20 ? 'Можно отправить до 20 ссылок. Уберите лишние строки.' :
+        utf8.encode(wishes.value).length > 1024 ? 'Сократите пожелание до 1024 байт.' :
+        utf8.encode(JSON.stringify(sample)).length > maxBytes ? 'Превышен размер заявки. Проверьте длину строк.' : '';
+      send.disabled = busy || pending?.blocked || !!error.textContent || (!pending && !n);
+      send.textContent = busy ? 'Отправляем…' : pending?.blocked ? 'Остановлено' : pending ? 'Повторить отправку' : 'Отправить';
+    }
+    function changed() {
+      if (!busy && !pending) note.textContent = '';
+      save();
+      update();
+    }
+    function append(text) {
+      if (closed) return;
+      const before = links.value;
+      links.value = before + (before && !before.endsWith('\n') ? '\n' : '') + text;
+      links.focus();
+      links.setSelectionRange(links.value.length, links.value.length);
+      links.scrollTop = links.scrollHeight;
+      changed();
+    }
+    links.oninput = wishes.oninput = changed;
+    links.onpaste = event => {
+      event.preventDefault();
+      append(event.clipboardData?.getData('text/plain') || '');
+    };
+    add.onclick = async () => {
+      try { append(await navigator.clipboard.readText()); }
+      catch { append(''); note.textContent = 'Вставьте ссылку в новую строку.'; }
+    };
+
+    function expire() {
+      pending = null;
+      note.textContent = 'Срок приёма истёк. Ввод сохранён. Нажмите «Отправить» для новой заявки.';
+      save();
+      update();
+    }
+    async function refresh() {
+      const version = ++serial, next = [], list = document.createDocumentFragment();
+      let ok = true;
+      try {
+        const snap = pending;
+        if (!busy && snap && !snap.blocked && api.receipt) {
+          // A timeout or an unknown receipt never releases the original id.
+          const hash = await sha(JSON.stringify(snap.packet));
+          const ack = await api.receipt(snap.packet).catch(() => null);
+          if (!closed && version === serial && !busy && pending === snap && allowed(ack) &&
+              ack.offline === profile.offline && ack.scope === scope && ack.request_id === snap.packet.request_id &&
+              ack.sha256 === hash && ack.status === 'expired' && ack.job_id === null) expire();
+        }
+        if (closed || version !== serial) return;
+        const response = await api.history();
+        require(allowed(response) && response.offline === profile.offline && response.scope === scope);
+        for (const [pos, group] of response.groups.entries()) {
+          if (closed || version !== serial) return revoke(next);
+          require(/^[0-9a-f]{32}$/.test(group.request_id) && group.rows.length > 0 && group.rows.length <= 20);
+          const block = el('section', 'batch');
+          const n = group.rows.length, unit = n === 1 ? 'ссылка' : n < 5 ? 'ссылки' : 'ссылок';
+          block.append(el('h3', 'batch-title', 'Заявка ' + (response.groups.length-pos) + ' · ' + n + ' ' + unit));
+          for (const [i, row] of group.rows.entries()) {
+            if (closed || version !== serial) return revoke(next);
+            require(i === row.index && typeof row.url === 'string');
+            const item = el('article', 'item'), title = el('div', 'row');
+            const label = row.status === 'duplicate' ? 'Повтор строки ' + (row.duplicate_of + 1) :
+              reasons[row.reason] || labels[row.status] || 'Статус неизвестен';
+            const badge = el('strong', 'badge', label);
+            title.append(el('span', 'number', String(i+1)), el('span', 'url', row.url), badge);
+            item.append(title);
+            if (row.draft && ['partial', 'unavailable'].includes(row.status)) {
+              try { item.append(await readPreview(profile, group.request_id, row, next)); }
+              catch { badge.textContent = 'Данные товара не прошли проверку'; }
+            }
+            if (row.status === 'fixture_confirmed' || row.status === 'private_confirmed') {
+              if (row.status === 'fixture_confirmed') require(profile.offline === true);
+              try {
+                item.append(await readCard(profile, group.request_id, row, next));
+                badge.classList.add('fs-ok');
+              } catch { badge.textContent = 'Карточка не прошла проверку'; }
+            }
+            block.append(item);
+          }
+          list.append(block);
+        }
+        if (!response.groups.length) list.append(el('p', 'empty', 'Здесь появятся статусы отправленных ссылок.'));
+      } catch {
+        ok = false;
+        revoke(next);
+        next.length = 0;
+        list.replaceChildren(el('p', 'empty', 'История недоступна. Обновите список.'));
+      }
+      if (closed || version !== serial) return revoke(next);
+      revoke(blobs);
+      blobs = next;
+      history.replaceChildren(list);
+      return ok;
+    }
+    send.onclick = async () => {
+      if (busy || closed || send.disabled) return;
+      if (!pending) pending = {links:links.value, packet:packet(crypto.randomUUID().replaceAll('-', ''))};
+      if (!save()) { update(); return; }
+      busy = true;
+      update();
+      const snap = pending, sent = snap.packet;
+      try {
+        const hash = await sha(JSON.stringify(sent));
+        if (closed) return;
+        const ack = await api.send(sent);
+        if (closed) return;
+        require(allowed(ack) && ack.offline === profile.offline && ack.scope === scope && ack.request_id === sent.request_id && ack.sha256 === hash);
+        if (ack.status === 'expired' && ack.job_id === null) {
+          expire();
+          void refresh();
+          return;
+        }
+        if (ack.status === 'queued' && /^[a-f0-9]{64}$/.test(ack.job_id)) {
+          if (links.value === snap.links) links.value = '';
+          else if (links.value.startsWith(snap.links + (snap.links.endsWith('\n') ? '' : '\n'))) {
+            links.value = links.value.slice(snap.links.length).replace(/^\n/, '');
+          }
+          if (wishes.value === sent.wishes) wishes.value = '';
+          note.textContent = 'Заявка принята. Статусы ниже.';
+        } else {
+          require(ack.status === 'rejected' && !ack.job_id);
+          note.textContent = 'Нет подходящих ссылок. Проверьте строки ниже.';
+        }
+        pending = null;
+        save();
+        void refresh();
+      } catch (e) {
+        if (closed) return;
+        if (e?.message === 'select_finance_unknown') {
+          note.textContent = 'Отправка остановлена до проверки расходов.';
+          pending.blocked = true;
+          if (!closed) save();
+        } else note.textContent = 'Приём не подтверждён. Повтор отправит тот же снимок.';
+      } finally { busy = false; update(); }
+    };
+    if (pending?.blocked) note.textContent = 'Отправка остановлена до проверки расходов.';
+    else if (pending) note.textContent = 'Приём не подтверждён. Повтор отправит тот же снимок.';
+    reload.onclick = refresh;
+    update();
+    void refresh();
+    return {refresh, close(wipe = false) {
+      closed = true;
+      revoke(blobs);
+      root.replaceChildren();
+      if (wipe) { try { sessionStorage.removeItem(key); } catch {} }
+    }};
+  }
+  window.FashionSelect = Object.freeze({allowed, mount});
+})();
