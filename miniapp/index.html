@@ -635,10 +635,11 @@ async function authAccessToken(){
 }
 // Separate from the owner exchange. A deployment hint can request verification only.
 async function scopedSelect(session){
- if(isTelegramClient||!session?.access_token||session.user?.app_metadata?.select_channel!=='v2')return null;
+ if(isTelegramClient||!session?.access_token||(session.user?.id!==ownerId&&session.user?.app_metadata?.select_channel!=='v2'))return null;
  const uid=session.user.id;
- const expected=Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',
-  new TextEncoder().encode(JSON.stringify(['select-profile',uid])))),v=>v.toString(16).padStart(2,'0')).join('');
+ const scopeFor=async subject=>Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',
+  new TextEncoder().encode(JSON.stringify(['select-profile',subject])))),v=>v.toString(16).padStart(2,'0')).join('');
+ const expected=await scopeFor(uid), shared=uid===ownerId?await scopeFor('myspace'):null;
  let profile;
  async function call(op,body){
   const current=await authSession();
@@ -651,7 +652,7 @@ async function scopedSelect(session){
    cache:'no-store',redirect:'error',credentials:'omit',signal:authScope.signal,body
   },12000);
   if(!response.ok&&![401,403].includes(response.status))throw Error('select_unconfirmed');
-  if(!response.ok||data?.channel!=='select_v2'||data.scope!==expected||!window.FashionSelect.allowed(data)||
+  if(!response.ok||data?.channel!=='select_v2'||(data.scope!==expected&&data.scope!==shared)||!window.FashionSelect.allowed(data)||
      (profile&&(data.scope!==profile.scope||data.offline!==profile.offline))){
    if(profile&&selectProfile===profile)revokeSelect();
    throw Error('select_access');

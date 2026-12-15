@@ -5,28 +5,29 @@ const sha = async bytes => Array.from(new Uint8Array(await crypto.subtle.digest(
 const need = ok => {if(!ok) throw Error('select_access');};
 const id = value => typeof value==='string' && /^[a-z0-9][a-z0-9_-]{0,63}$/.test(value);
 
-export function selectVerifier(request, env) {
+export function selectVerifier(request, env, owner) {
   if(request.method!=='POST'||!/^Bearer eyJ[\w-]+\.[\w-]+\.[\w-]+$/.test(request.headers.get('authorization')||''))return null;
   try {
     const raw=env.get('MYSPACE_SELECT_V2');
     if(!raw||raw.length>16384)return null;
     const config=JSON.parse(raw);
     if(config?.enabled!==true || config.version!==2)return null;
-    const {subject,node,expires,namespace,publishable,token}=config;
+    const {subject:fixed,node,expires,namespace,publishable,token}=config;
     const origin=env.get('SUPABASE_URL');
     const offline=namespace==='select-pilot';
-    const facts=config.access==='auth_facts';
-    need(config.access===undefined||(facts&&!offline&&token===undefined&&subject!==node));
+    const shared=config.access==='auth_space';
+    const facts=shared||config.access==='auth_facts';
+    need(config.access===undefined||(facts&&!offline&&token===undefined&&fixed!==node));
     need((namespace==='select-private'||(offline&&new URL(request.url).hostname==='127.0.0.1')) &&
       /^https:\/\/[a-z0-9]{20}\.supabase\.co$/.test(origin) && config.host===new URL(origin).hostname &&
-      typeof publishable==='string' && /^sb_publishable_[a-zA-Z0-9_-]{20,128}$/.test(publishable) && id(node) && id(subject) &&
+      typeof publishable==='string' && /^sb_publishable_[a-zA-Z0-9_-]{20,128}$/.test(publishable) && id(node) && (shared ? fixed===undefined : id(fixed)) &&
       Number.isSafeInteger(expires) && expires*1000>Date.now());
     if(!facts){
       need(typeof token==='string' &&
         token.length<=8192 && /^eyJ[\w-]+\.[\w-]+\.[\w-]+$/.test(token));
       // Structural rejection only. A decoded JWT never authenticates a person or SQL role.
       const claims=JSON.parse(atob(token.split('.')[1].replace(/-/g,'+').replace(/_/g,'/')));
-      need(claims.role==='select_p' && claims.iss===origin+'/auth/v1' && claims.sub===subject &&
+      need(claims.role==='select_p' && claims.iss===origin+'/auth/v1' && claims.sub===fixed &&
         claims.select_node===node && Number.isSafeInteger(claims.exp) && claims.exp>=expires);
     }
 
@@ -55,7 +56,10 @@ export function selectVerifier(request, env) {
     return async userToken=>{
       need(userToken.length<=12288 && userToken!==token);
       const user=await read('/auth/v1/user',userToken);
-      need(user.id===subject && user.is_anonymous===false && user.app_metadata?.select_channel==='v2');
+      const subject=shared?'myspace':fixed;
+      need(user.is_anonymous===false && (shared ?
+        id(owner)&&user.id===owner&&owner!==node&&user.app_metadata?.select_node==null :
+        user.id===fixed&&user.app_metadata?.select_channel==='v2'));
       async function operation(op,data={}){
         const q={uid:subject,node,namespace,op,...data};
         if(facts)q.side='p';

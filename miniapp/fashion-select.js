@@ -86,7 +86,10 @@
       value.storage_allowed === false && value.publication_allowed === false &&
       value.index === row.index && value.url === row.url && value.reason === row.reason);
     const f = value.facts, photo = value.photo, url = new URL(row.url);
-    require(url.protocol === 'https:' && !url.username && !url.password && f.sku && f.name &&
+    const news = factsOnly && f.kind === 'news';
+    if (news) require(!photo && f.source === url.hostname && (f.published_at === null ||
+      (typeof f.published_at === 'string' && Number.isFinite(Date.parse(f.published_at)))));
+    require(url.protocol === 'https:' && !url.username && !url.password && (news || f.sku) && f.name &&
       (!f.price_rub || f.currency === 'RUB') && Boolean(photo) === (row.reason === 'private_preview'));
     const card = el('div', 'preview'), copy = el('div', 'copy');
     if (photo) {
@@ -102,12 +105,14 @@
     link.href = row.url;
     link.rel = 'noopener noreferrer';
     link.target = '_blank';
-    const meta = [f.sku, f.color, f.price_rub && f.price_rub + ' ₽',
+    const meta = news ? ['Новость', f.source, f.published_at ?
+      'Опубликовано ' + f.published_at.slice(0,10).split('-').reverse().join('.') : 'Дата публикации не подтверждена']
+      : [f.sku, f.color, f.price_rub && f.price_rub + ' ₽',
       ...f.conditional_rub.map(p => p + ' ₽ при условии'),
-      f.availability === 'InStock' ? 'В наличии' : ''];
+      f.availability === 'InStock' ? 'В наличии' : f.availability === 'BackOrder' ? 'Под заказ' : ''];
     if (factsOnly) {
       meta.unshift('Без фото');
-      if (!f.price_rub) meta.push('Цена не подтверждена');
+      if (!news && !f.price_rub) meta.push('Цена не подтверждена');
       meta.push('Проверено ' + new Date(value.observed * 1000)
         .toLocaleDateString('ru-RU', {timeZone:'Europe/Moscow'}));
     }
@@ -199,7 +204,7 @@
     actions.append(add, send);
     form.append(head, links, actions, details, error, note);
     bar.append(el('strong', '', 'Заявки и черновики'), reload);
-    pane.append(form, bar, el('div', 'caption', profile.offline ? 'Личный стенд · без публикации' : 'Только личные черновики'), history);
+    pane.append(form, bar, el('div', 'caption', profile.offline ? 'Личный стенд · без публикации' : 'Общие черновики My Space'), history);
     root.replaceChildren(pane);
     try {
       const saved = JSON.parse(sessionStorage.getItem(key));
@@ -260,7 +265,31 @@
       save();
       update();
     }
+    function settle(snap, ack) {
+      const sent = snap.packet;
+      if (ack.status === 'expired' && ack.job_id === null) {
+        expire();
+        return;
+      }
+      if (ack.status === 'queued' && /^[a-f0-9]{64}$/.test(ack.job_id)) {
+        if (links.value === snap.links) links.value = '';
+        else if (links.value.startsWith(snap.links + (snap.links.endsWith('\n') ? '' : '\n'))) {
+          links.value = links.value.slice(snap.links.length).replace(/^\n/, '');
+        }
+        if (wishes.value === sent.wishes) wishes.value = '';
+        note.textContent = 'Заявка принята. Статусы ниже.';
+      } else {
+        require(ack.status === 'rejected' && !ack.job_id);
+        note.textContent = 'Нет подходящих ссылок. Проверьте строки ниже.';
+      }
+      pending = null;
+      save();
+      update();
+    }
+    let timer, polls = 0;
     async function refresh() {
+      clearTimeout(timer);
+      let waiting = false;
       const version = ++serial, next = [], list = document.createDocumentFragment();
       let ok = true;
       try {
@@ -271,7 +300,11 @@
           const ack = await api.receipt(snap.packet).catch(() => null);
           if (!closed && version === serial && !busy && pending === snap && allowed(ack) &&
               ack.offline === profile.offline && ack.scope === scope && ack.request_id === snap.packet.request_id &&
-              ack.sha256 === hash && ack.status === 'expired' && ack.job_id === null) expire();
+              ack.sha256 === hash) {
+            if (ack.status === 'expired' && ack.job_id === null) expire();
+            else if (!profile.offline && ack.status === 'submitted') waiting = true;
+            else if (!profile.offline && ['queued','rejected'].includes(ack.status)) settle(snap, ack);
+          }
         }
         if (closed || version !== serial) return;
         const response = await api.history();
@@ -285,6 +318,7 @@
           for (const [i, row] of group.rows.entries()) {
             if (closed || version !== serial) return revoke(next);
             require(i === row.index && typeof row.url === 'string');
+            if (row.status === 'submitted' || row.status === 'waiting') waiting = true;
             const item = el('article', 'item'), title = el('div', 'row');
             const label = row.status === 'duplicate' ? 'Повтор строки ' + (row.duplicate_of + 1) :
               reasons[row.reason] || labels[row.status] || 'Статус неизвестен';
@@ -293,7 +327,7 @@
             item.append(title);
             if (row.draft && ['partial', 'unavailable'].includes(row.status)) {
               try { item.append(await readPreview(profile, group.request_id, row, next)); }
-              catch { badge.textContent = 'Данные товара не прошли проверку'; }
+              catch { badge.textContent = 'Данные не прошли проверку'; }
             }
             if (row.status === 'fixture_confirmed' || row.status === 'private_confirmed') {
               if (row.status === 'fixture_confirmed') require(profile.offline === true);
@@ -317,6 +351,8 @@
       revoke(blobs);
       blobs = next;
       history.replaceChildren(list);
+      if (ok && waiting && !profile.offline && polls++ < 60 && !document.hidden)
+        timer = setTimeout(refresh, 5000);
       return ok;
     }
     send.onclick = async () => {
@@ -324,6 +360,7 @@
       if (!pending) pending = {links:links.value, packet:packet(crypto.randomUUID().replaceAll('-', ''))};
       if (!save()) { update(); return; }
       busy = true;
+      polls = 0;
       update();
       const snap = pending, sent = snap.packet;
       try {
@@ -332,24 +369,10 @@
         const ack = await api.send(sent);
         if (closed) return;
         require(allowed(ack) && ack.offline === profile.offline && ack.scope === scope && ack.request_id === sent.request_id && ack.sha256 === hash);
-        if (ack.status === 'expired' && ack.job_id === null) {
-          expire();
-          void refresh();
-          return;
-        }
-        if (ack.status === 'queued' && /^[a-f0-9]{64}$/.test(ack.job_id)) {
-          if (links.value === snap.links) links.value = '';
-          else if (links.value.startsWith(snap.links + (snap.links.endsWith('\n') ? '' : '\n'))) {
-            links.value = links.value.slice(snap.links.length).replace(/^\n/, '');
-          }
-          if (wishes.value === sent.wishes) wishes.value = '';
-          note.textContent = 'Заявка принята. Статусы ниже.';
-        } else {
-          require(ack.status === 'rejected' && !ack.job_id);
-          note.textContent = 'Нет подходящих ссылок. Проверьте строки ниже.';
-        }
-        pending = null;
-        save();
+        if (ack.status === 'submitted' && !profile.offline) {
+          note.textContent = 'Заявка отправлена. Ждём подтверждения приёма.';
+        } else settle(snap, ack);
+        busy = false;
         void refresh();
       } catch (e) {
         if (closed) return;
@@ -367,6 +390,7 @@
     void refresh();
     return {refresh, close(wipe = false) {
       closed = true;
+      clearTimeout(timer);
       revoke(blobs);
       root.replaceChildren();
       if (wipe) { try { sessionStorage.removeItem(key); } catch {} }
