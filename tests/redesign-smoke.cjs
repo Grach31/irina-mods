@@ -70,7 +70,9 @@ async function verify(engine, browser, width) {
   page.setDefaultTimeout(8500);
   const errors = [], publish = [], retiredRequests = [];
   page.on('request',req=>{if(/(?:reels-studio|trend-radar)\.json|assets\/editorial\/(?:reels|trends)\.webp/.test(req.url()))retiredRequests.push(req.url())});
-  let authenticated = true, findsReads = 0;
+  const {selectRequest} = await import('../supabase/functions/myspace-pwa/select.mjs');
+  const profileStatuses = [];
+  let authenticated = true, findsReads = 0, selectEnabled = false;
   page.on('pageerror', error => errors.push(error.message));
   await page.route('**/vendor/supabase-2.105.0.js', route=>route.fulfill({
       contentType:'text/javascript',
@@ -78,11 +80,30 @@ async function verify(engine, browser, width) {
         JSON.stringify({access_token:'test-session',user:{id:'9983fe8e-9a69-4ed5-b8ec-f8e056c2f280'}}) : 'null'}}}),signOut:async()=>({})}}} }`,
   }));
   await page.addInitScript(()=>localStorage.setItem('myspace.auth.v1','fixture'));
-  await page.route('https://**/*', route => {
+  await page.route('https://**/*', async route => {
     const url = new URL(route.request().url());
     if (url.hostname==='telegram.org') return route.fulfill({contentType:'text/javascript',body:''});
     if (url.hostname==='fixture.invalid') return route.fulfill({path:path.join(root,'assets/editorial',path.basename(url.pathname))});
     if (url.pathname.endsWith('/myspace-pwa')) {
+      const req=route.request();
+      const headers={'Access-Control-Allow-Origin':new URL(app).origin,'Access-Control-Allow-Methods':'POST,OPTIONS'};
+      if (url.searchParams.has('select')) {
+        assert.equal(url.search,'?select=profile');
+        assert(['OPTIONS','POST'].includes(req.method()));
+        assert.equal(req.postData(),null);
+        const verify=async token=>authenticated && token==='test-session' ?
+          {access:'select:own',subject:'myspace',offline:false,expires:Date.now()+60000} : null;
+        const response=await selectRequest(new Request(url,{method:req.method(),headers:req.headers()}),
+          headers,selectEnabled ? verify : null);
+        if (req.method()==='POST') {
+          assert.equal(req.headers().authorization,'Bearer test-session');
+          profileStatuses.push(response.status);
+        } else assert.equal(response.status,204);
+        return route.fulfill({status:response.status,headers:Object.fromEntries(response.headers),body:await response.text()});
+      }
+      if (req.method()==='OPTIONS') return route.fulfill({status:204,
+        headers:{...headers,'Access-Control-Allow-Headers':'content-type'}});
+      assert.equal(req.method(),'POST');
       const action=route.request().postDataJSON().action;
       return route.fulfill({json:action==='oura_read'?
         {sleep:{score:82},readiness:{score:81},activity:{score:74},history:[],updated_at:new Date().toISOString()}:
@@ -111,37 +132,47 @@ async function verify(engine, browser, width) {
     return route.fulfill({json:{schema_version:1,items:products}});
   });
   const app = 'http://127.0.0.1:'+server.address().port+base;
-  await page.goto(app);
-  await page.locator('#pwaBoot').waitFor({state:'hidden'});
-  assert.equal(await page.locator('#pwaGate').isVisible(), false);
-  assert.deepEqual(await page.locator('.hub-card').evaluateAll(cards=>cards.map(x=>x.id)),
-    ['openModa','openFinds','openOura','openFashion','openHistory']);
-  await page.locator('.hub-card img').evaluateAll(imgs => imgs.forEach(img => {img.loading='eager'}));
-  await page.waitForFunction(()=>Array.from(document.querySelectorAll('.hub-card img')).every(img=>img.naturalWidth>0));
-  const heading=await page.locator('.hub-logo').boundingBox(), bell=await page.locator('#openNotifications').boundingBox();
-  assert(heading.x+heading.width<bell.x,'Notification control overlaps the wordmark');
-  await screenshot(page,engine,width,'01-home');
   const readLayout=()=>page.locator('#hub').evaluate(el=>{
-    const cards=[...el.querySelectorAll('.hub-card')].map(x=>x.getBoundingClientRect());
-    return {scrollTop:el.scrollTop,overflow:el.scrollHeight-el.clientHeight,
+    const visible=[...el.querySelectorAll('.hub-card')].filter(x=>x.getClientRects().length);
+    const cards=visible.map(x=>x.getBoundingClientRect());
+    return {order:visible.sort((a,b)=>a.getBoundingClientRect().top-b.getBoundingClientRect().top).map(x=>x.id),
+      scrollTop:el.scrollTop,overflow:el.scrollHeight-el.clientHeight,
       horizontal:el.scrollWidth-el.clientWidth,heights:cards.map(x=>x.height),
       first:cards[0].top,last:cards.at(-1).bottom,height:el.clientHeight};
   });
+  const regular=['openModa','openFinds','openOura','openFashion','openHistory'];
+  const all=['openSelect',...regular];
   const checkLayout=layout=>{
-  assert.equal(layout.scrollTop,0);
-  assert(layout.overflow<=1,'Dashboard requires vertical scrolling: '+JSON.stringify(layout));
-  assert(layout.horizontal<=1,'Dashboard requires horizontal scrolling');
-  assert(layout.last<=layout.height+1&&layout.first>=0,'A dashboard card is outside the viewport');
-  assert(Math.max(...layout.heights)-Math.min(...layout.heights)<=1,'Dashboard card heights differ');
+    assert.deepEqual(layout.order,selectEnabled ? all : regular);
+    assert.equal(layout.scrollTop,0);
+    assert(layout.overflow<=1,'Dashboard requires vertical scrolling: '+JSON.stringify(layout));
+    assert(layout.horizontal<=1,'Dashboard requires horizontal scrolling');
+    assert(layout.last<=layout.height+1&&layout.first>=0,'A dashboard card is outside the viewport');
+    assert(Math.max(...layout.heights)-Math.min(...layout.heights)<=1,'Dashboard card heights differ');
   };
-  checkLayout(await readLayout());
-  if(width===375){
-    const original=page.viewportSize();
-    for(const viewport of [{width:375,height:667},{width:320,height:568}]){
-      await page.setViewportSize(viewport);
-      checkLayout(await readLayout());
+  for(const enabled of [false,true]){
+    selectEnabled=enabled;
+    await page.goto(app);
+    await page.locator('#pwaBoot').waitFor({state:'hidden'});
+    assert.equal(await page.locator('#pwaGate').isVisible(), false);
+    assert.deepEqual(profileStatuses,selectEnabled ? [403,200] : [403]);
+    assert.deepEqual(await page.locator('.hub-card').evaluateAll(cards=>cards.map(x=>x.id)),all);
+    assert.deepEqual(await page.locator('.hub-card:visible').evaluateAll(cards=>cards.map(x=>x.id)),
+      selectEnabled ? all : regular);
+    await page.locator('.hub-card img').evaluateAll(imgs => imgs.forEach(img => {img.loading='eager'}));
+    await page.waitForFunction(()=>Array.from(document.querySelectorAll('.hub-card img')).every(img=>img.naturalWidth>0));
+    const heading=await page.locator('.hub-logo').boundingBox(), bell=await page.locator('#openNotifications').boundingBox();
+    assert(heading.x+heading.width<bell.x,'Notification control overlaps the wordmark');
+    await screenshot(page,engine,width,selectEnabled?'01-home-select':'01-home');
+    checkLayout(await readLayout());
+    if(width===375){
+      const original=page.viewportSize();
+      for(const viewport of [{width:375,height:667},{width:320,height:568}]){
+        await page.setViewportSize(viewport);
+        checkLayout(await readLayout());
+      }
+      await page.setViewportSize(original);
     }
-    await page.setViewportSize(original);
   }
   assert.equal(await page.locator('#editorialNav').count(),0);
   assert.equal(await page.locator('#openReels,#openTrends,#reelsSpace,#trendsSpace').count(),0);
