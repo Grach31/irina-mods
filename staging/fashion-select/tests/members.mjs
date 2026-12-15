@@ -24,7 +24,7 @@ globalThis.fetch=async(url,o)=>{
   if(url===origin+'/auth/v1/user')return Response.json(users[id]||{}, {status:users[id]?200:403});
   assert.equal(url,origin+'/rest/v1/rpc/select_facts_v2');
   assert.equal(o.headers.apikey,cfg.publishable);
-  console.log(JSON.stringify({id,query:JSON.parse(o.body).q}));
+  console.log(JSON.stringify({bearer:o.headers.Authorization.slice(7),query:JSON.parse(o.body).q}));
   return Response.json(await recv());
 };
 await import(pathToFileURL(resolve('supabase/functions/myspace-pwa/index.ts')));

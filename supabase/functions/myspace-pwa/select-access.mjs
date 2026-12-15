@@ -1,5 +1,5 @@
-// Auth facts use the current user for both Auth and RPC. No server key is used in this mode.
-// The role issuer and Data API must independently verify the signed capability and membership.
+// Auth facts use the current user for both Auth and RPC. The shared channel targets the GCC Publisher.
+const GCC_PUBLISHER = '3f304e3a-fd13-4de8-aefa-5993ee654f18';
 const sha = async bytes => Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',bytes)),
   b=>b.toString(16).padStart(2,'0')).join('');
 const need = ok => {if(!ok) throw Error('select_access');};
@@ -16,13 +16,13 @@ export function selectVerifier(request, env, owner) {
     const origin=env.get('SUPABASE_URL');
     const offline=namespace==='select-pilot';
     const shared=config.access==='auth_space';
-    const facts=shared||config.access==='auth_facts';
-    need(config.access===undefined||(facts&&!offline&&token===undefined&&fixed!==node));
+    need(config.access===undefined||(shared&&!offline&&token===undefined));
     need((namespace==='select-private'||(offline&&new URL(request.url).hostname==='127.0.0.1')) &&
       /^https:\/\/[a-z0-9]{20}\.supabase\.co$/.test(origin) && config.host===new URL(origin).hostname &&
-      typeof publishable==='string' && /^sb_publishable_[a-zA-Z0-9_-]{20,128}$/.test(publishable) && id(node) && (shared ? fixed===undefined : id(fixed)) &&
+      typeof publishable==='string' && /^sb_publishable_[a-zA-Z0-9_-]{20,128}$/.test(publishable) &&
+      (shared ? fixed===undefined&&node===GCC_PUBLISHER : id(fixed)&&id(node)) &&
       Number.isSafeInteger(expires) && expires*1000>Date.now());
-    if(!facts){
+    if(!shared){
       need(typeof token==='string' &&
         token.length<=8192 && /^eyJ[\w-]+\.[\w-]+\.[\w-]+$/.test(token));
       // Structural rejection only. A decoded JWT never authenticates a person or SQL role.
@@ -62,9 +62,9 @@ export function selectVerifier(request, env, owner) {
         user.id===fixed&&user.app_metadata?.select_channel==='v2'));
       async function operation(op,data={}){
         const q={uid:subject,node,namespace,op,...data};
-        if(facts)q.side='p';
-        const reply=await read(facts?'/rest/v1/rpc/select_facts_v2':'/rest/v1/rpc/select_p_v2',
-          facts?userToken:token,{q});
+        if(shared)q.side='p';
+        const reply=await read(shared?'/rest/v1/rpc/select_facts_v2':'/rest/v1/rpc/select_p_v2',
+          shared?userToken:token,{q});
         need(reply.uid===subject && reply.node===node && reply.namespace===namespace && reply.op===op);
         return reply.value;
       }
