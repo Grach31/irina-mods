@@ -108,7 +108,7 @@ export async function selectRequest(request, headers, verify = null) {
   const response = (value, status=200) => Response.json(value, {status, headers:h});
   if (request.method === 'OPTIONS') return new Response(null, {status:204, headers:h});
   const action = new URL(request.url).search;
-  if (!verify || request.method !== 'POST' || !['?select=profile','?select=submit','?select=receipt','?select=history'].includes(action))
+  if (!verify || request.method !== 'POST' || !['?select=profile','?select=submit','?select=receipt','?select=history','?select=card'].includes(action))
     return response({error:'select_disabled'}, 403);
   let authorized = false;
   try {
@@ -132,6 +132,31 @@ export async function selectRequest(request, headers, verify = null) {
         ['submitted','queued','rejected','expired'].includes(ack.status) && (ack.status === 'queued' ?
           /^[a-f0-9]{64}$/.test(ack.job_id) : ack.job_id == null), 'binding');
       out = {request_id:id, sha256:hash, status:ack.status, job_id:ack.job_id ?? null};
+    }
+    if (action === '?select=card') {
+      check(subject==='myspace' && !offline && grant.card && request.body,'access');
+      const reader=request.body.getReader(), buffer=new Uint8Array(256);
+      let offset=0;
+      try {
+        for (;;) {
+          const {value,done}=await reader.read();
+          if(done)break;
+          check(offset+value.length<=buffer.length,'size');
+          buffer.set(value,offset);
+          offset+=value.length;
+        }
+      } finally {await reader.cancel();}
+      const {id,index,fingerprint}=JSON.parse(new TextDecoder().decode(buffer.slice(0,offset)));
+      check(typeof id==='string' && /^[a-f0-9]{32}$/.test(id) && Number.isInteger(index) && index>=0 &&
+        index<20 && typeof fingerprint==='string' && /^[a-f0-9]{64}$/.test(fingerprint),'address');
+      const body=await grant.card(id,index,fingerprint);
+      check(typeof body==='string' && await sha(encoder.encode(body))===fingerprint,'fingerprint');
+      const m=JSON.parse(body);
+      check(m.version==='select_card_v3' && m.request_id===id && m.index===index && m.recipient===scope &&
+        m.publication_allowed===false && m.url===m.facts.url && ['news','product'].includes(m.facts.kind) &&
+        Number.isSafeInteger(m.expires) && Date.now()<m.expires*1000 && m.expires*1000<=grant.expires &&
+        m.photos.length<=3 && m.photos.every(p=>p.owner===m.url),'card');
+      out={body};
     }
     if (action === '?select=history') {
       const history = await grant.read();

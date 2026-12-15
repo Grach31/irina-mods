@@ -16,6 +16,8 @@
     fixture_confirmed: 'Приватный черновик', private_confirmed: 'Приватный черновик'
   };
   const reasons = {
+    editor_disabled:'Редактура недоступна', editor_schema:'Редактор вернул неполный ответ',
+    editor_unverified_copy:'Текст не прошёл проверку',
     private_preview: 'Приватный черновик без редактуры',
     media_denied: 'Нет разрешения на фото', photo_robots_denied: 'Сайт запрещает загрузку фото',
     photo_access_denied: 'Сайт ограничил доступ к фото', photo_unavailable: 'Фото недоступно',
@@ -175,6 +177,57 @@
     return card;
   }
 
+  async function editorial(api, profile, id, row, blobs) {
+    require(!profile.offline && /^[0-9a-f]{64}$/.test(row.fingerprint));
+    const reply = await api.card(id, row.index, row.fingerprint);
+    require(allowed(reply) && !reply.offline && reply.scope===profile.scope &&
+      typeof reply.body==='string' && await sha(reply.body)===row.fingerprint);
+    const m=JSON.parse(reply.body), f=m.facts, url=new URL(row.url);
+    require(m.version==='select_card_v3' && m.recipient===profile.scope && m.request_id===id &&
+      m.index===row.index && m.url===row.url && f.url===row.url && url.protocol==='https:' &&
+      !url.username && !url.password && !url.port && !url.hash && m.publication_allowed===false &&
+      /^[a-f0-9]{64}$/.test(m.source_sha256) && /^[a-f0-9]{64}$/.test(m.request_sha256) &&
+      Number.isSafeInteger(m.expires) && Date.now()<m.expires*1000 && m.observed<m.expires &&
+      typeof m.title==='string' && m.title.trim() && typeof m.body==='string' && m.body.trim() &&
+      Array.isArray(m.photos) && m.photos.length<=3 && !!m.photos.length!==!!m.media_reason);
+    const news=f.kind==='news';
+    require(news ? f.source : f.kind==='product' && /^[A-Z]{3}$/.test(f.currency) &&
+      /^\d+(?:\.\d+)?$/.test(f.price) && Number(f.price)>0 && (f.currency!=='RUB'||f.price===f.price_rub));
+    const card=el('div','card'), copy=el('div','copy'), gallery=el('div','gallery');
+    card.classList.add('fs-editorial');
+    const seen=new Set();
+    for(const photo of m.photos){
+      const bytes=Uint8Array.from(atob(photo.jpeg), c=>c.charCodeAt(0));
+      require(photo.owner===row.url && photo.profile==='moda_product' && bytes.length===photo.bytes &&
+        bytes[0]===255 && bytes[1]===216 && photo.width>=300 && photo.height>=300 &&
+        photo.width<=photo.original_width && photo.height<=photo.original_height &&
+        !seen.has(photo.jpeg_sha256) && await sha(bytes)===photo.jpeg_sha256);
+      seen.add(photo.jpeg_sha256);
+      gallery.append(await localImage(bytes,photo,f.name,blobs));
+    }
+    if(seen.size)card.append(gallery);
+    const byline=news ? ['Новость',f.source,f.published_at?.slice(0,10).split('-').reverse().join('.')] :
+      ['Товар',f.shop || url.hostname];
+    copy.append(el('div','meta',byline.filter(Boolean).join(' · ')),el('h3','headline',m.title));
+    for(const paragraph of m.body.split(/\n\n+/))copy.append(el('p','paragraph',paragraph));
+    if(!news){
+      const amount=f.price+' '+(f.currency==='RUB'?'₽':f.currency);
+      const features=[f.name,f.color,f.material,f.sku && 'Арт. '+f.sku,f.variant_id && 'Вариант '+f.variant_id,
+        f.product_id && 'ID '+f.product_id,f.gtin13 && 'GTIN '+f.gtin13,
+        ...(f.conditional_rub||[]).map(v=>v+' ₽ при условии'),
+        ['OutOfStock','SoldOut','Discontinued'].includes(f.availability) && 'Нет в наличии'];
+      copy.append(el('strong','price',amount),el('div','facts',features.filter(Boolean).join(' · ')));
+    }
+    if(m.media_reason)copy.append(el('div','facts',reasons[m.media_reason]||'Без фотографии'));
+    const link=el('a','source','Открыть источник ↗');
+    link.href=row.url;
+    link.rel='noopener noreferrer';
+    link.target='_blank';
+    copy.append(link);
+    card.append(copy);
+    return {card,expires:m.expires};
+  }
+
   function mount(root, profile, api) {
     require(allowed(profile));
     const scope = profile.scope, key = 'fashion-select.v2.' + scope;
@@ -286,9 +339,46 @@
       save();
       update();
     }
-    let timer, polls = 0;
+    let timer, expiryTimer, observer, polls = 0;
+    function observe(cards,version) {
+      observer?.disconnect();
+      clearTimeout(expiryTimer);
+      if(!cards.size)return;
+      let earliest=Infinity;
+      const current=()=>!closed && serial===version;
+      const load=async item=>{
+        const {id,row,badge}=cards.get(item), images=[];
+        try {
+          const {card,expires}=await editorial(api,profile,id,row,images);
+          if(!current())return revoke(images);
+          require(Date.now()<expires*1000);
+          blobs.push(...images);
+          item.append(card);
+          badge.textContent='Приватная карточка';
+          badge.classList.add('fs-ok');
+          if(expires<earliest){
+            earliest=expires;
+            clearTimeout(expiryTimer);
+            expiryTimer=setTimeout(()=>{if(current()){history.replaceChildren();revoke(blobs);void refresh();}},
+              Math.min(2147483647,expires*1000-Date.now()));
+          }
+        } catch {
+          revoke(images);
+          if(current())badge.textContent='Карточка недоступна. Обновите список.';
+        }
+      };
+      observer=new IntersectionObserver(entries=>{
+        if(!current())return;
+        for(const entry of entries)if(entry.isIntersecting){
+          observer.unobserve(entry.target);
+          void load(entry.target);
+        }
+      },{rootMargin:'500px'});
+      for(const item of cards.keys())observer.observe(item);
+    }
     async function refresh() {
       clearTimeout(timer);
+      const cards=new Map();
       let waiting = false;
       const version = ++serial, next = [], list = document.createDocumentFragment();
       let ok = true;
@@ -325,6 +415,10 @@
             const badge = el('strong', 'badge', label);
             title.append(el('span', 'number', String(i+1)), el('span', 'url', row.url), badge);
             item.append(title);
+            if(row.status==='editorial_confirmed'){
+              badge.textContent='Загрузится при просмотре';
+              cards.set(item,{id:group.request_id,row,badge});
+            }
             if (row.draft && ['partial', 'unavailable'].includes(row.status)) {
               try { item.append(await readPreview(profile, group.request_id, row, next)); }
               catch { badge.textContent = 'Данные не прошли проверку'; }
@@ -351,7 +445,8 @@
       revoke(blobs);
       blobs = next;
       history.replaceChildren(list);
-      if (ok && waiting && !profile.offline && polls++ < 60 && !document.hidden)
+      observe(ok ? cards : new Map(),version);
+      if (ok && waiting && !profile.offline && polls++ < 720 && !document.hidden)
         timer = setTimeout(refresh, 5000);
       return ok;
     }
@@ -390,6 +485,8 @@
     void refresh();
     return {refresh, close(wipe = false) {
       closed = true;
+      observer?.disconnect();
+      clearTimeout(expiryTimer);
       clearTimeout(timer);
       revoke(blobs);
       root.replaceChildren();

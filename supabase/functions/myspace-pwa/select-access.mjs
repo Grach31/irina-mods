@@ -73,6 +73,7 @@ export function selectVerifier(request, env, owner) {
         put:async(id,bytes)=>operation('put',{id,body:new TextDecoder('utf-8',{fatal:true}).decode(bytes),sha256:await sha(bytes)}),
         receipt:(id,sha256)=>operation('receipt',{id,sha256}),
         read:()=>operation('history'),
+        card:shared ? (id,index,fingerprint)=>operation('card',{id,index,fingerprint}) : undefined,
         authorizeDraft:({id,index,receipt,manifest})=>operation('authorize',{id,index,receipt,url:manifest.url})};
     };
   } catch {return null;}

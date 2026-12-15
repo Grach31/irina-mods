@@ -117,8 +117,9 @@ begin
       and id=k and fingerprint=packet_hash and (action='receipt' or raw_body=original);
   elsif b.editorial and side='p' and action='card' then
     pos:=(q->>'index')::integer;
-    select to_jsonb(c.body) into strict v from fashion_select.card c
+    select to_jsonb(c.body) into v from fashion_select.card c
       where c.packet_id=k and c.position_no=pos and c.fingerprint=q->>'fingerprint';
+    if not found then raise sqlstate 'PT403' using message='Select card unavailable'; end if;
   elsif b.editorial and ((side='r' and action='card') or (side='w' and action='stage')) then
     pos:=(q->>'index')::integer;
     select * into strict p from fashion_select.packet where worker_id=b.worker and ttl=3600

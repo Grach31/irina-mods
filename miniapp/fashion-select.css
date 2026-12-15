@@ -95,3 +95,14 @@
 @media (max-height: 560px) {
   .fs-form { max-height: 65vh; overflow: auto; }
 }
+
+.fs-editorial .fs-headline { font: 500 26px/1.16 Georgia, serif; margin: 10px 0 14px; }
+.fs-editorial .fs-paragraph { margin: 0 0 12px; font-size: 16px; }
+.fs-editorial .fs-facts { margin-top: 6px; color: var(--fs-sub); font-size: 14px; line-height: 1.5; }
+.fs-editorial .fs-price { font-size: 18px; font-variant-numeric: tabular-nums; }
+.fs-editorial .fs-gallery { flex-basis: 40%; }
+.fs-editorial .fs-gallery img { max-height: 440px; }
+@media (max-width:760px) {
+  .fs-editorial .fs-gallery { flex-basis:auto; }
+  .fs-editorial .fs-gallery img { max-height: 46vh; }
+}
