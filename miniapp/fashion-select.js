@@ -354,7 +354,7 @@
           require(Date.now()<expires*1000);
           blobs.push(...images);
           item.append(card);
-          badge.textContent='Приватная карточка';
+          badge.textContent=images.length?'Приватная карточка':'Карточка без фото';
           badge.classList.add('fs-ok');
           if(expires<earliest){
             earliest=expires;

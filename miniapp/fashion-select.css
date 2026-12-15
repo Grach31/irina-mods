@@ -106,3 +106,6 @@
   .fs-editorial .fs-gallery { flex-basis:auto; }
   .fs-editorial .fs-gallery img { max-height: 46vh; }
 }
+
+/* Keep the reading area clear on small screens and short windows. */
+#selectSpace .fs-form { position: static; }
