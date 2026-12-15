@@ -152,10 +152,18 @@ export async function selectRequest(request, headers, verify = null) {
       const body=await grant.card(id,index,fingerprint);
       check(typeof body==='string' && await sha(encoder.encode(body))===fingerprint,'fingerprint');
       const m=JSON.parse(body);
-      check(m.version==='select_card_v3' && m.request_id===id && m.index===index && m.recipient===scope &&
+      const piece=m.version==='select_piece_v4', group=m.version==='select_group_v4';
+      check((piece || group || m.version==='select_card_v3') && m.request_id===id && m.index===index && m.recipient===scope &&
         m.publication_allowed===false && m.url===m.facts.url && ['news','product'].includes(m.facts.kind) &&
         Number.isSafeInteger(m.expires) && Date.now()<m.expires*1000 && m.expires*1000<=grant.expires &&
         m.photos.length<=3 && m.photos.every(p=>p.owner===m.url),'card');
+      if(piece || group)check(m.facts.kind==='product' && /^[a-f0-9]{64}$/.test(m.request_sha256),'product');
+      if(piece)check(Number.isInteger(m.parent) && m.parent>=0 && m.parent<index &&
+        !('title' in m || 'body' in m || 'members' in m),'piece');
+      if(group)check(Array.isArray(m.members) && m.members.length>0 && m.members.length<20 &&
+        new Set([m.url,...m.members.map(r=>r.url)]).size===m.members.length+1 &&
+        m.members.every((r,i)=>Number.isInteger(r.index) && r.index>(i?m.members[i-1].index:index) &&
+          r.index<20 && text(r.url) && /^[a-f0-9]{64}$/.test(r.fingerprint)),'members');
       out={body};
     }
     if (action === '?select=history') {

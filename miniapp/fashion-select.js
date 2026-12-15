@@ -177,28 +177,75 @@
     return card;
   }
 
-  async function editorial(api, profile, id, row, blobs) {
+  async function readObject(api, profile, id, row) {
     require(!profile.offline && /^[0-9a-f]{64}$/.test(row.fingerprint));
     const reply = await api.card(id, row.index, row.fingerprint);
     require(allowed(reply) && !reply.offline && reply.scope===profile.scope &&
       typeof reply.body==='string' && await sha(reply.body)===row.fingerprint);
     const m=JSON.parse(reply.body), f=m.facts, url=new URL(row.url);
-    require(m.version==='select_card_v3' && m.recipient===profile.scope && m.request_id===id &&
+    require(m.recipient===profile.scope && m.request_id===id &&
       m.index===row.index && m.url===row.url && f.url===row.url && url.protocol==='https:' &&
       !url.username && !url.password && !url.port && !url.hash && m.publication_allowed===false &&
       /^[a-f0-9]{64}$/.test(m.source_sha256) && /^[a-f0-9]{64}$/.test(m.request_sha256) &&
       Number.isSafeInteger(m.expires) && Date.now()<m.expires*1000 && m.observed<m.expires &&
-      typeof m.title==='string' && m.title.trim() && typeof m.body==='string' && m.body.trim() &&
       Array.isArray(m.photos) && m.photos.length<=3 && !!m.photos.length!==!!m.media_reason);
     const news=f.kind==='news';
     require(news ? f.source : f.kind==='product' && /^[A-Z]{3}$/.test(f.currency) &&
       /^\d+(?:\.\d+)?$/.test(f.price) && Number(f.price)>0 && (f.currency!=='RUB'||f.price===f.price_rub));
-    const card=el('div','card'), copy=el('div','copy'), gallery=el('div','gallery');
+    return m;
+  }
+
+  function prose(copy,m){
+    copy.append(el('h3','headline',m.title));
+    for(const paragraph of m.body.split(/\n\n+/))copy.append(el('p','paragraph',paragraph));
+  }
+
+  async function editorial(api, profile, id, row, rows, blobs) {
+    const m=await readObject(api,profile,id,row);
+    const group=m.version==='select_group_v4';
+    require((group || m.version==='select_card_v3') && typeof m.title==='string' && m.title.trim() &&
+      typeof m.body==='string' && m.body.trim() && !('parent' in m));
+    const links=rows.filter(r=>r.status==='editorial_member' && r.parent===row.index);
+    const card=el('div','card');
     card.classList.add('fs-editorial');
+    if(!group){
+      require(!links.length && !('members' in m));
+      await renderPart(card,m,false,blobs);
+    }else{
+      require(m.facts.kind==='product' && links.length>0 && links.length===m.members.length &&
+        new Set([m.url,...links.map(r=>r.url)]).size===links.length+1);
+      card.classList.add('fs-selection');
+      const copy=el('div','copy'), list=el('div','pieces');
+      copy.append(el('div','meta','Подборка · '+(links.length+1)));
+      prose(copy,m);
+      card.append(copy,list);
+      const append=async part=>{
+        const item=el('section','piece');
+        await renderPart(item,part,true,blobs);
+        list.append(item);
+      };
+      await append(m);
+      for(const [i,link] of links.entries()){
+        const ref=m.members[i];
+        require(link.index>row.index && ref.index===link.index && ref.url===link.url &&
+          ref.fingerprint===link.fingerprint);
+        const part=await readObject(api,profile,id,link);
+        require(part.version==='select_piece_v4' && part.facts.kind==='product' && part.parent===m.index &&
+          part.request_sha256===m.request_sha256 && part.expires===m.expires &&
+          !('title' in part || 'body' in part || 'members' in part));
+        await append(part);
+      }
+    }
+    return {card,expires:m.expires};
+  }
+
+  async function renderPart(card,m,group,blobs){
+    const f=m.facts, news=f.kind==='news', url=new URL(m.url);
+    const copy=el('div','copy'), gallery=el('div','gallery');
     const seen=new Set();
     for(const photo of m.photos){
       const bytes=Uint8Array.from(atob(photo.jpeg), c=>c.charCodeAt(0));
-      require(photo.owner===row.url && photo.profile==='moda_product' && bytes.length===photo.bytes &&
+      require(photo.owner===m.url && photo.profile==='moda_product' && bytes.length===photo.bytes &&
         bytes[0]===255 && bytes[1]===216 && photo.width>=300 && photo.height>=300 &&
         photo.width<=photo.original_width && photo.height<=photo.original_height &&
         !seen.has(photo.jpeg_sha256) && await sha(bytes)===photo.jpeg_sha256);
@@ -208,11 +255,12 @@
     if(seen.size)card.append(gallery);
     const byline=news ? ['Новость',f.source,f.published_at?.slice(0,10).split('-').reverse().join('.')] :
       ['Товар',f.shop || url.hostname];
-    copy.append(el('div','meta',byline.filter(Boolean).join(' · ')),el('h3','headline',m.title));
-    for(const paragraph of m.body.split(/\n\n+/))copy.append(el('p','paragraph',paragraph));
+    copy.append(el('div','meta',byline.filter(Boolean).join(' · ')));
+    if(group)copy.append(el('h4','product-name',f.name));
+    else prose(copy,m);
     if(!news){
       const amount=f.price+' '+(f.currency==='RUB'?'₽':f.currency);
-      const features=[f.name,f.color,f.material,f.sku && 'Арт. '+f.sku,f.variant_id && 'Вариант '+f.variant_id,
+      const features=[group?null:f.name,f.color,f.material,f.sku && 'Арт. '+f.sku,f.variant_id && 'Вариант '+f.variant_id,
         f.product_id && 'ID '+f.product_id,f.gtin13 && 'GTIN '+f.gtin13,
         ...(f.conditional_rub||[]).map(v=>v+' ₽ при условии'),
         ['OutOfStock','SoldOut','Discontinued'].includes(f.availability) && 'Нет в наличии'];
@@ -220,12 +268,11 @@
     }
     if(m.media_reason)copy.append(el('div','facts',reasons[m.media_reason]||'Без фотографии'));
     const link=el('a','source','Открыть источник ↗');
-    link.href=row.url;
+    link.href=m.url;
     link.rel='noopener noreferrer';
     link.target='_blank';
     copy.append(link);
     card.append(copy);
-    return {card,expires:m.expires};
   }
 
   function mount(root, profile, api) {
@@ -244,7 +291,7 @@
     links.setAttribute('aria-label', 'Ссылки');
     links.rows = 3;
     links.placeholder = 'Вставьте одну или несколько ссылок\nКаждую с новой строки';
-    wishes.placeholder = 'Например, коротко';
+    wishes.placeholder = 'Например, образ для офиса';
     wishes.setAttribute('aria-label', 'Пожелание');
     for (const field of [links, wishes]) {
       field.spellcheck = false;
@@ -253,7 +300,8 @@
       field.setAttribute('autocorrect', 'off');
     }
     head.append(el('strong', '', 'Ссылки'), count);
-    details.append(el('summary', '', 'Пожелание к подборке'), wishes);
+    details.append(el('summary', '', 'Пожелание к подборке'), wishes,
+      el('small','hint','Пожелание передаётся стилисту ИИ. Не вводите личные данные и пароли.'));
     actions.append(add, send);
     form.append(head, links, actions, details, error, note);
     bar.append(el('strong', '', 'Заявки и черновики'), reload);
@@ -347,9 +395,9 @@
       let earliest=Infinity;
       const current=()=>!closed && serial===version;
       const load=async item=>{
-        const {id,row,badge}=cards.get(item), images=[];
+        const {id,row,rows,badge}=cards.get(item), images=[];
         try {
-          const {card,expires}=await editorial(api,profile,id,row,images);
+          const {card,expires}=await editorial(api,profile,id,row,rows,images);
           if(!current())return revoke(images);
           require(Date.now()<expires*1000);
           blobs.push(...images);
@@ -408,6 +456,11 @@
           for (const [i, row] of group.rows.entries()) {
             if (closed || version !== serial) return revoke(next);
             require(i === row.index && typeof row.url === 'string');
+            if(row.status==='editorial_member'){
+              require(Number.isInteger(row.parent) && row.parent>=0 && row.parent<i &&
+                group.rows[row.parent].status==='editorial_confirmed' && !row.draft);
+              continue;
+            }
             if (row.status === 'submitted' || row.status === 'waiting') waiting = true;
             const item = el('article', 'item'), title = el('div', 'row');
             const label = row.status === 'duplicate' ? 'Повтор строки ' + (row.duplicate_of + 1) :
@@ -417,7 +470,7 @@
             item.append(title);
             if(row.status==='editorial_confirmed'){
               badge.textContent='Загрузится при просмотре';
-              cards.set(item,{id:group.request_id,row,badge});
+              cards.set(item,{id:group.request_id,row,rows:group.rows,badge});
             }
             if (row.draft && ['partial', 'unavailable'].includes(row.status)) {
               try { item.append(await readPreview(profile, group.request_id, row, next)); }

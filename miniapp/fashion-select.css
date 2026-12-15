@@ -109,3 +109,11 @@
 
 /* Keep the reading area clear on small screens and short windows. */
 #selectSpace .fs-form { position: static; }
+
+.fs-selection { display: block; }
+.fs-selection > .fs-copy { max-width: 64ch; }
+.fs-pieces { display: grid; grid-template-columns: repeat(auto-fit,minmax(min(100%,290px),1fr)); gap: 20px; }
+.fs-piece { min-width: 0; border-top: 1px solid var(--fs-border); padding-top: 16px; }
+.fs-piece .fs-gallery { width: 100%; margin-bottom: 12px; }
+.fs-piece .fs-product-name { margin: 6px 0; font: 500 21px/1.25 Georgia, serif; }
+.fs-hint { display: block; margin-top: 6px; color: var(--fs-sub); }

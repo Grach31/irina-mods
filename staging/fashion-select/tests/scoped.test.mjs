@@ -183,4 +183,14 @@ test('shared card read checks digest, row, recipient and renewed authority',asyn
   assert.equal((await load({...card,expires:0})).status,409);
   assert.equal((await load({...card,publication_allowed:true})).status,409);
   assert.equal((await load(card,{},null)).status,403);
+  const ref={index:3,url:url+'-2',fingerprint:hash('piece')};
+  const group={...card,version:'select_group_v4',request_sha256:hash('packet'),members:[ref]};
+  assert.equal((await load(group)).status,200);
+  for(const members of [[],[ref,ref],[{...ref,index:0}],[{...ref,url}],[{...ref,index:20}],
+    [{...ref,fingerprint:'invalid'}],[ref,{...ref,index:2,url:url+'-3'}]])
+    assert.equal((await load({...group,members})).status,409);
+  const piece={...card,version:'select_piece_v4',request_sha256:hash('packet'),index:3,parent:0};
+  assert.equal((await load(piece,{index:3})).status,200);
+  for(const change of [{parent:3},{parent:1.5},{body:'copy'},{facts:{kind:'news',url}},{request_sha256:'bad'}])
+    assert.equal((await load({...piece,...change},{index:3})).status,409);
 });
