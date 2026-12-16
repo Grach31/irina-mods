@@ -16,6 +16,11 @@
     fixture_confirmed: 'Приватный черновик', private_confirmed: 'Приватный черновик'
   };
   const reasons = {
+    feed_inactive:'Каталог магазина пока не подключён', feed_rights:'Нет действующего допуска к каталогу',
+    feed_unavailable:'У магазина нет разрешённого снимка', feed_identity:'В каталоге несколько подходящих вариантов',
+    feed_missing_offer:'Точная ссылка или вариант отсутствует в каталоге', media_transport:'Фото недоступно у источника',
+    invalid_photo:'Фото не прошло проверку', media_limit:'Фото превышает допустимый размер',
+    unverified_source:'Страница не подтвердила материал', time_limit:'Источник не ответил вовремя',
     editor_disabled:'Редактура недоступна', editor_schema:'Редактор вернул неполный ответ',
     editor_unverified_copy:'Текст не прошёл проверку',
     private_preview: 'Приватный черновик без редактуры',
@@ -256,6 +261,15 @@
     const byline=news ? ['Новость',f.source,f.published_at?.slice(0,10).split('-').reverse().join('.')] :
       ['Товар',f.shop || url.hostname];
     copy.append(el('div','meta',byline.filter(Boolean).join(' · ')));
+    const source=m.price_source;
+    if(source){
+      require(!news && source.kind==='catalog' && source.live===false && source.sha256===m.source_sha256 &&
+        Number.isFinite(source.generated) && source.generated>0 && source.generated<=m.observed);
+    }
+    const when=new Date((source?.generated ?? m.observed)*1000);
+    copy.append(el('div','facts', (source?'Цена по каталогу от ':'Проверено ')+
+      when.toLocaleString('ru-RU',{timeZone:'UTC',dateStyle:'short',timeStyle:'short'})+' UTC'+
+      (source?'. Текущая цена и наличие не проверялись.':'')));
     if(group)copy.append(el('h4','product-name',f.name));
     else prose(copy,m);
     if(!news){
@@ -275,12 +289,51 @@
     card.append(copy);
   }
 
+  // GCC's Select registry and active feed domains. A directory link grants no read or photo rights.
+  const shops = [
+    ['2MOOD','2moodstore.com'],['GATE31','www.gate31.ru'],['SELA','www.sela.ru'],['ASKENT','askent.ru'],
+    ['The Cultt','thecultt.com'],['Bestwatch','www.bestwatch.ru'],['Glasseslit','www.glasseslit.com'],
+    ['ZARINA','zarina.ru'],['LIMÉ','limestore.com'],['ALL WE NEED','allweneed.ru'],['STUDIO 29','studio-29.ru'],
+    ['USHATÁVA','ushatava.ru'],['LOVE REPUBLIC','loverepublic.ru'],['befree','befree.ru'],
+    ['IDOL','idol.ru'],['ТВОЕ','tvoe.ru'],['TOPTOP','toptop.ru'],['EMKA','emkashop.ru'],
+    ['CHARUEL','charuel.ru'],['BRUSNIKA','brusnikabrand.com'],['ELIS','elis.ru'],['COCOS','cocos-moscow.ru'],
+    ['1811','1811stores.com'],['LAROOM','laroom.ru'],['SODAMODA','sodamoda.ru'],['belle you','belleyou.ru'],
+    ['MONOCHROME','monochrome.ru'],['GRIGRI','grigri.ru'],['KRAKATAU','ru.krakatauwear.com'],
+    ['SHU','shuclothes.com'],['NOVAYA','novayawear.com'],['RXB','rxbshoes.com'],['Arny Praht','arnypraht.com'],
+    ['Август','jewelry-in-august.com'],['Сахарок','saharokstore.ru'],['QARI QRIS','qariqris.com'],
+    ['Alena Akhmadullina','alenaakhmadullina.ru'],['TEGIN','tegin.com'],['VASSA','vassatrend.ru'],['RUBAN','rubancouture.com']
+  ];
+  function directory(){
+    const section=el('section','shops'), line=el('div','bar'), list=el('div','stores');
+    const toggle=button('reload','Все магазины');
+    line.append(el('strong','','Магазины'),toggle);
+    section.append(line,list,el('small','hint','Можно вставить и другую точную ссылку. Доступность проверим для каждого материала.'));
+    list.id='fsStores';
+    toggle.setAttribute('aria-controls',list.id);
+    for(const [name,host] of shops){
+      const a=el('a','store',name);
+      a.href='https://'+host+'/';
+      a.target='_blank';
+      a.rel='noopener noreferrer';
+      list.append(a);
+    }
+    function expand(open){
+      toggle.setAttribute('aria-expanded',String(open));
+      toggle.textContent=open?'Свернуть':'Все магазины';
+      list.classList.toggle('fs-all',open);
+      Array.from(list.children).forEach((a,i)=>{a.hidden=!open && i>=4;});
+    }
+    expand(false);
+    toggle.onclick=()=>expand(toggle.getAttribute('aria-expanded')!=='true');
+    return section;
+  }
+
   function mount(root, profile, api) {
     require(allowed(profile));
     const scope = profile.scope, key = 'fashion-select.v2.' + scope;
     const pane = el('div', 'pane'), form = el('div', 'form'), links = el('textarea', 'links');
-    const count = el('output', 'count'), add = button('add', '＋ Добавить ссылку');
-    const send = button('send', 'Отправить'), note = el('div', 'note'), error = el('div', 'error');
+    const count = el('output', 'count'), add = button('add', 'Вставить');
+    const send = button('send', 'Создать подборку'), note = el('div', 'note'), error = el('div', 'error');
     const details = el('details'), wishes = el('input', 'wish'), actions = el('div', 'bar');
     const head = el('div', 'bar'), bar = el('div', 'bar'), reload = button('reload', 'Обновить');
     const history = el('div', 'history');
@@ -300,12 +353,14 @@
       field.setAttribute('autocorrect', 'off');
     }
     head.append(el('strong', '', 'Ссылки'), count);
+    add.setAttribute('aria-label','Вставить ссылку из буфера обмена');
     details.append(el('summary', '', 'Пожелание к подборке'), wishes,
       el('small','hint','Пожелание передаётся стилисту ИИ. Не вводите личные данные и пароли.'));
     actions.append(add, send);
     form.append(head, links, actions, details, error, note);
-    bar.append(el('strong', '', 'Заявки и черновики'), reload);
-    pane.append(form, bar, el('div', 'caption', profile.offline ? 'Личный стенд · без публикации' : 'Общие черновики My Space'), history);
+    form.append(el('small','hint','Товары соберём вместе в Moda. Для каждой новости создадим карточку Fashion Daily.'));
+    bar.append(el('strong', '', 'Мои подборки'), reload);
+    pane.append(form, directory(), bar, history);
     root.replaceChildren(pane);
     try {
       const saved = JSON.parse(sessionStorage.getItem(key));
@@ -334,7 +389,7 @@
         utf8.encode(wishes.value).length > 1024 ? 'Сократите пожелание до 1024 байт.' :
         utf8.encode(JSON.stringify(sample)).length > maxBytes ? 'Превышен размер заявки. Проверьте длину строк.' : '';
       send.disabled = busy || pending?.blocked || !!error.textContent || (!pending && !n);
-      send.textContent = busy ? 'Отправляем…' : pending?.blocked ? 'Остановлено' : pending ? 'Повторить отправку' : 'Отправить';
+      send.textContent = busy ? 'Отправляем…' : pending?.blocked ? 'Остановлено' : pending ? 'Повторить отправку' : 'Создать подборку';
     }
     function changed() {
       if (!busy && !pending) note.textContent = '';
@@ -362,7 +417,7 @@
 
     function expire() {
       pending = null;
-      note.textContent = 'Срок приёма истёк. Ввод сохранён. Нажмите «Отправить» для новой заявки.';
+      note.textContent = 'Срок приёма истёк. Ввод сохранён. Нажмите «Создать подборку» для новой заявки.';
       save();
       update();
     }
@@ -487,7 +542,7 @@
           }
           list.append(block);
         }
-        if (!response.groups.length) list.append(el('p', 'empty', 'Здесь появятся статусы отправленных ссылок.'));
+        if (!response.groups.length) list.append(el('p', 'empty', 'Здесь появятся ваши подборки.'));
       } catch {
         ok = false;
         revoke(next);

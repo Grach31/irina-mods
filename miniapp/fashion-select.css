@@ -117,3 +117,16 @@
 .fs-piece .fs-gallery { width: 100%; margin-bottom: 12px; }
 .fs-piece .fs-product-name { margin: 6px 0; font: 500 21px/1.25 Georgia, serif; }
 .fs-hint { display: block; margin-top: 6px; color: var(--fs-sub); }
+
+.fs-shops { margin-top: 12px; }
+.fs-stores { display: grid; grid-template-columns: repeat(4,minmax(0,1fr)); gap: 6px; }
+.fs-stores.fs-all { grid-template-columns: 1fr; gap: 0; }
+.fs-store:not([hidden]) {
+  display: flex; align-items: center; justify-content: center; min-height: 44px;
+  padding: 5px 2px; background: var(--fs-paper); color: var(--fs-ink); font-size: 13px;
+  border: 1px solid var(--fs-border); border-radius: 12px; text-decoration: none; overflow-wrap: anywhere;
+}
+.fs-all .fs-store:not([hidden]) { justify-content: space-between; padding-inline: 12px; border-radius: 0; border-width: 0 0 1px; }
+.fs-all .fs-store::after { content: '↗'; color: var(--fs-link); }
+.fs-form .fs-send { flex: 1; }
+.fs-form .fs-bar { flex-wrap: wrap; }
