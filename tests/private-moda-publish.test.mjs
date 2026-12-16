@@ -4,6 +4,8 @@ import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import {createHash} from 'node:crypto';
 import {handlePrivateModa, money, compose, validManifest} from '../supabase/functions/myspace-publish/private-moda.ts';
+import feeds from './moda-feed-fixtures.cjs';
+import {validateManifest} from '../miniapp/private-moda.mjs';
 import {visibleCaption} from '../supabase/functions/myspace-publish/core.ts';
 
 const sha = value => createHash('sha256').update(value).digest('hex');
@@ -308,7 +310,56 @@ test('reject removes the draft from the queue and blocks publication', async () 
   assert.equal((await h.call({action: 'private_moda_reject', revision: 'c'.repeat(64)})).error, 'draft_changed');
 });
 
-test('all five Moda categories preview and publish in the test transport', async () => {
+function feedDraft(key, mutate = () => {}) {
+  const d = draft();
+  const id = '2026-11-29-gcc-' + sha(key).slice(0, 48);
+  const manifest = feeds.feedCard(key, id, [...d.photos.keys()]);
+  mutate(manifest);
+  const raw = JSON.stringify(manifest);
+  return {...d, id, manifest, raw, revision: sha(raw)};
+}
+
+for (const key of Object.keys(feeds.cases)) {
+  test('GCC v1 ' + key + ' preserves item prices, paragraphs and native totals through confirmation', async () => {
+    const d = feedDraft(key);
+    assert.deepEqual(validateManifest(d.manifest,d.id), [...d.photos.keys()]);
+    const h = harness(d), p = await h.preview();
+    assert.equal(p.http, 200);
+    assert.equal(p.html, d.manifest.text);
+    assert.equal(h.state.sends.length, 0);
+    const sent = await h.publish();
+    assert.equal(sent.http, 200);
+    const media = JSON.parse(h.state.sends[0].form.get('media'));
+    assert.equal(media.length, 4);
+    assert.equal(media[0].caption, p.html);
+    const t = harness(d);
+    const edited = {title:'Новая подборка', advice:'Проверьте форму и посадку перед покупкой.', mode:'text_only'};
+    assert.equal((await t.publish(edited)).http, 200);
+    const message = t.state.sends[0].form.get('text');
+    assert.ok(message.includes(edited.advice));
+    assert.equal(message.slice(message.indexOf('•')), d.manifest.text.slice(d.manifest.text.indexOf('•')));
+  });
+}
+
+test('invalid currencies, imprecise prices and changed payment facts cannot reach Telegram', async () => {
+  for (const change of [{currency:'EUR'}, {currency:null}, {currency:undefined}, {currency:'RUB'},
+                         {price:0.001}, {url:'https://glasseslit.com.invalid/1'}]) {
+    const d = feedDraft('mixed', m => Object.assign(m.items[0],change));
+    assert.throws(() => validateManifest(d.manifest,d.id));
+    assert.throws(() => validManifest(d.id,d.raw));
+    const h = harness(d);
+    assert.equal((await h.preview()).error, 'draft_held_or_invalid');
+    assert.equal(h.state.claims, 0);
+  }
+  for (const [before, after] of [['49,95 USD','49,95 ₽'], ['14 990 ₽ + 70,05 USD','15 060,05 ₽'],
+                                  ['70,05 USD','70,04 USD']]) {
+    const h = harness(feedDraft('mixed', m => {m.text = m.text.replace(before,after);}));
+    assert.equal((await h.preview()).error, 'draft_held_or_invalid');
+    assert.equal(h.state.sends.length, 0);
+  }
+});
+
+test('all five historical Moda categories preview and publish in the test transport', async () => {
   for (const category of ['clothing', 'bags', 'shoes', 'jewelry', 'accessories']) {
     const d = draft({category});
     const h = harness(d);
