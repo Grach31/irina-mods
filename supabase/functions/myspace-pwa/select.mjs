@@ -141,7 +141,8 @@ export async function selectRequest(request, headers, verify = null) {
     const scope = await sha(encoder.encode(JSON.stringify(['select-profile', subject])));
     const profile = {scope, offline, channel:'select_v2'};
     if(grant.account){
-      profile.accountScope=await sha(encoder.encode(JSON.stringify(['select-profile',grant.account])));
+      // Keep the installed shared draft key, including any packet awaiting its receipt.
+      profile.accountScope=scope;
       profile.until=grant.until;
       profile.canPublish=grant.owner===true;
     }

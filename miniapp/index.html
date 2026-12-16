@@ -653,8 +653,8 @@ async function scopedSelect(session){
   },12000);
   if(!response.ok&&![401,403].includes(response.status))throw Error('select_unconfirmed');
   if(!response.ok||data?.channel!=='select_v2'||(data.scope!==expected&&data.scope!==shared)||!window.FashionSelect.allowed(data)||
-     (data.accountScope!==undefined && data.accountScope!==expected)||
-     (uid!==ownerId&&data.scope===shared&&data.accountScope!==expected)||
+     (data.scope===shared&&uid!==ownerId)||
+     (data.accountScope!==undefined && (data.accountScope!==shared||data.scope!==shared))||
      (profile&&(data.scope!==profile.scope||data.offline!==profile.offline||data.accountScope!==profile.accountScope))){
    if(profile&&selectProfile===profile)revokeSelect();
    throw Error('select_access');

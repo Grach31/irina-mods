@@ -15,8 +15,7 @@ export function selectVerifier(request, env, owner) {
     const {subject:fixed,node,expires,namespace,publishable,token}=config;
     const origin=env.get('SUPABASE_URL');
     const offline=namespace==='select-pilot';
-    const members=config.access==='auth_members';
-    const shared=members || config.access==='auth_space';
+    const shared=config.access==='auth_space';
     need(config.access===undefined||(shared&&!offline&&token===undefined));
     need((namespace==='select-private'||(offline&&new URL(request.url).hostname==='127.0.0.1')) &&
       /^https:\/\/[a-z0-9]{20}\.supabase\.co$/.test(origin) && config.host===new URL(origin).hostname &&
@@ -60,28 +59,31 @@ export function selectVerifier(request, env, owner) {
       const subject=shared?'myspace':fixed;
       need(user.is_anonymous===false && (shared ?
         id(owner)&&id(user.id)&&user.id!==node&&user.app_metadata?.select_node==null&&
-        (user.id===owner || (members && user.app_metadata?.select_channel==='v2')) :
+        user.id===owner :
         user.id===fixed&&user.app_metadata?.select_channel==='v2'));
+      let editingUntil;
       async function operation(op,data={}){
         const q={uid:subject,node,namespace,op,...data};
         if(shared)q.side='p';
         const reply=await read(shared?'/rest/v1/rpc/select_facts_v2':'/rest/v1/rpc/select_p_v2',
           shared?userToken:token,{q});
         need(reply.uid===subject && reply.node===node && reply.namespace===namespace && reply.op===op);
+        if(shared && op==='subject' && reply.editing_until!==undefined){
+          need(Number.isSafeInteger(reply.editing_until) && reply.editing_until*1000>Date.now());
+          editingUntil=Math.min(reply.editing_until,expires);
+        }
         return reply.value;
       }
-      if(!members)need(await operation('subject')===subject);
-      const member=members?await operation('member'):null;
-      if(members)need(member?.subject===user.id && Number.isSafeInteger(member.expires) &&
-        member.expires*1000>Date.now());
-      return {...(members?{
-          account:user.id, until:Math.min(member.expires,expires), owner:user.id===owner,
+      // A pre-V9 RPC returns only the subject. Preserve shared reading during a staged update.
+      need(await operation('subject')===subject);
+      return {...(editingUntil?{
+          account:user.id, until:editingUntil, owner:user.id===owner,
           copy:({id,index,fingerprint})=>operation('copy',{id,index,fingerprint}),
           edit:({id,index,fingerprint,revision,title,body})=>operation('edit',{id,index,fingerprint,revision,title,body})
         }:{}),subject,offline,expires:expires*1000,access:'select:own',
         put:async(id,bytes)=>operation('put',{id,body:new TextDecoder('utf-8',{fatal:true}).decode(bytes),sha256:await sha(bytes)}),
         receipt:(id,sha256)=>operation('receipt',{id,sha256}),
-        read:after=>operation('history',members&&after?{after}:{}),
+        read:after=>operation('history',editingUntil&&after?{after}:{}),
         card:shared ? (id,index,fingerprint)=>operation('card',{id,index,fingerprint}) : undefined,
         authorizeDraft:({id,index,receipt,manifest})=>operation('authorize',{id,index,receipt,url:manifest.url})};
     };

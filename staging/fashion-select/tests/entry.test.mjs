@@ -84,3 +84,48 @@ test('myspace-pwa Deno handler keeps Select separate from general access',async 
     assert.equal((await profile()).status,403);
   });
 });
+
+test('auth_space keeps the original shared scope and requires a live account and binding for edits',async t=>{
+  const {selectVerifier}=await import('../../../supabase/functions/myspace-pwa/select-access.mjs');
+  const {selectRequest}=await import('../../../supabase/functions/myspace-pwa/select.mjs');
+  const owner='local-owner', bearer='Bearer eyJtest.owner.synthetic';
+  const shared={version:2,enabled:true,node:'3f304e3a-fd13-4de8-aefa-5993ee654f18',
+    namespace:'select-private',expires,host,publishable:config.publishable,access:'auth_space'};
+  let editingUntil, auth={id:owner,is_anonymous:false}, calls=0, drop=false;
+  t.mock.method(globalThis,'fetch',async(url,options)=>{
+    assert.equal(options.headers.Authorization,bearer);
+    if(url===origin+'/auth/v1/user')return Response.json(auth);
+    assert.equal(url,origin+'/rest/v1/rpc/select_facts_v2');
+    const {q}=JSON.parse(options.body);
+    assert.deepEqual(q,{uid:'myspace',side:'p',op:'subject',node:shared.node,namespace:shared.namespace});
+    calls++;
+    const response=Response.json({...q,value:'myspace',editing_until:editingUntil});
+    if(drop)editingUntil=undefined;
+    return response;
+  });
+  async function profile(data=shared){
+    const req=new Request('https://local.invalid/?select=profile',{method:'POST',headers:{authorization:bearer}});
+    const env={get:key=>key==='SUPABASE_URL'?origin:JSON.stringify(data)};
+    return selectRequest(req,{},selectVerifier(req,env,owner));
+  }
+  const old=await (await profile()).json();
+  assert.deepEqual(Object.keys(old).sort(),['channel','offline','scope']);
+  editingUntil=expires+60;
+  const current=await (await profile()).json();
+  assert.deepEqual(current,{...old,accountScope:old.scope,until:expires,canPublish:true});
+  editingUntil=expires-60;
+  assert.equal((await (await profile()).json()).until,editingUntil);
+  drop=true;
+  assert.equal((await profile()).status,403);
+  drop=false;
+  editingUntil=1;
+  assert.equal((await profile()).status,403);
+  calls=0;
+  editingUntil=expires;
+  assert.equal((await profile({...shared,access:'auth_members'})).status,403);
+  for(const other of [user,{id:owner,is_anonymous:true},{id:owner,is_anonymous:false,app_metadata:{select_node:'v2'}}]){
+    auth=other;
+    assert.equal((await profile()).status,403);
+  }
+  assert.equal(calls,0);
+});
