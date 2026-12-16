@@ -189,6 +189,7 @@ export async function selectRequest(request, headers, verify = null) {
         m.members.every((r,i)=>Number.isInteger(r.index) && r.index>(i?m.members[i-1].index:index) &&
           r.index<20 && text(r.url) && /^[a-f0-9]{64}$/.test(r.fingerprint)),'members');
       out={body};
+      if(grant.account&&!piece)out.copy=await grant.copy({id,index,fingerprint});
     }
     if (action === '?select=history') {
       const after=grant.account&&request.body?(await command(request,80,true)).after:null;

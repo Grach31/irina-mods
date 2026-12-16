@@ -673,7 +673,7 @@ async function scopedSelect(session){
   return reply;
  }
  return {profile,api:{send,receipt:packet=>call('receipt',JSON.stringify(packet)),history:after=>call('history',after?JSON.stringify({after}):undefined),
-   copy:cmd=>call('copy',JSON.stringify(cmd)),edit:cmd=>call('edit',JSON.stringify(cmd)),
+   edit:cmd=>call('edit',JSON.stringify(cmd)),
    publication:async cmd=>{
     if(!profile.canPublish||!pwaModerator||!pwaSession||selectProfile!==profile)throw Error('select_access');
     const bearer=await authAccessToken();

@@ -70,7 +70,7 @@ export function selectVerifier(request, env, owner) {
         need(reply.uid===subject && reply.node===node && reply.namespace===namespace && reply.op===op);
         return reply.value;
       }
-      need(await operation('subject')===subject);
+      if(!members)need(await operation('subject')===subject);
       const member=members?await operation('member'):null;
       if(members)need(member?.subject===user.id && Number.isSafeInteger(member.expires) &&
         member.expires*1000>Date.now());

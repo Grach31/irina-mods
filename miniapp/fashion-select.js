@@ -182,7 +182,7 @@
     return card;
   }
 
-  async function readObject(api, profile, id, row) {
+  async function readObject(api, profile, id, row, edits) {
     require(!profile.offline && /^[0-9a-f]{64}$/.test(row.fingerprint));
     const reply = await api.card(id, row.index, row.fingerprint);
     require(allowed(reply) && !reply.offline && reply.scope===profile.scope &&
@@ -197,6 +197,7 @@
     const news=f.kind==='news';
     require(news ? f.source : f.kind==='product' && /^[A-Z]{3}$/.test(f.currency) &&
       /^\d+(?:\.\d+)?$/.test(f.price) && Number(f.price)>0 && (f.currency!=='RUB'||f.price===f.price_rub));
+    if(edits)edits.copy=reply.copy;
     return m;
   }
 
@@ -206,7 +207,8 @@
   }
 
   async function editorial(api, profile, id, row, rows, blobs) {
-    const m=await readObject(api,profile,id,row);
+    const edits={};
+    const m=await readObject(api,profile,id,row,edits);
     const group=m.version==='select_group_v4';
     require((group || m.version==='select_card_v3') && typeof m.title==='string' && m.title.trim() &&
       typeof m.body==='string' && m.body.trim() && !('parent' in m));
@@ -243,7 +245,7 @@
     }
     if(profile.accountScope){
       const address={id,index:row.index,fingerprint:row.fingerprint};
-      const {copy}=await api.copy(address);
+      const {copy}=edits;
       require(Number.isSafeInteger(copy.revision) && copy.revision>=0 &&
         (!copy.revision || typeof copy.title==='string' && typeof copy.body==='string'));
       copyEditor(card,api,profile,address,m,copy);
@@ -586,8 +588,11 @@
           observer.unobserve(entry.target);
           void load(entry.target);
         }
-      },{rootMargin:'500px'});
-      for(const item of cards.keys())observer.observe(item);
+      },{root:root.closest('#selectSpace'),rootMargin:'500px'});
+      // A fixed PWA scroller can clip the first card before the viewport observer fires.
+      const first=cards.keys().next().value;
+      void load(first);
+      for(const item of cards.keys())if(item!==first)observer.observe(item);
     }
     async function refresh() {
       clearTimeout(timer);

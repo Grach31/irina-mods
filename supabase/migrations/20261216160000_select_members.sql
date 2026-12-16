@@ -122,8 +122,9 @@ begin
     end if;
     select jsonb_build_object('scope',scope,'request_id',id,'sha256',fingerprint,'job_id',ack->'job_id',
       'status',coalesce(ack->>'status',case when epoch>=issued+ttl then 'expired' else 'submitted' end))
-      into strict v from fashion_select.packet where worker_id=b.worker
+      into v from fashion_select.packet where worker_id=b.worker
       and id=k and fingerprint=packet_hash and (action='receipt' or raw_body=original);
+    if not found then raise sqlstate 'PT403' using message='Select receipt unavailable'; end if;
   elsif b.editorial and action='card' then
     pos:=(q->>'index')::integer;
     select to_jsonb(c.body) into v from fashion_select.objects c
@@ -149,7 +150,8 @@ begin
     v:=jsonb_build_object('revision',coalesce(last_copy.revision,0),'title',last_copy.title,'body',last_copy.body);
   elsif action='history' then
     if q?'after' then
-      select * into strict curs from fashion_select.packet where id=q->>'after';
+      select * into curs from fashion_select.packet where id=q->>'after';
+      if not found then raise sqlstate 'PT403' using message='Select history unavailable'; end if;
     end if;
     select coalesce(jsonb_agg(jsonb_build_object('scope',scope)||coalesce(result,
       jsonb_build_object('request_id',id,'rows',(select jsonb_agg(jsonb_build_object('index',i-1,'url',url,
