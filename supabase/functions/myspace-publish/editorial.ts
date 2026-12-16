@@ -122,6 +122,8 @@ export async function handleEditorial(b:any,c:Context){
  if(!Object.hasOwn(editorialFiles,space)||!(/^[a-zA-Z0-9_.-]{1,200}$/.test(id)))return result({error:'invalid_id'},400);
  const readStatus=async()=>(await c.db('myspace_editorial_publications?space=eq.'+space+'&source_id=eq.'+id+'&select=status,message_ids,error_code,next_part'+(space==='history'?publicHistoryOnly:'')))[0]||{status:'draft'};
  if(b.action==='editorial_status')return result(await readStatus());
+ if(b.action==='editorial_reject'&&(c.includePrivate!==true||!['fashion','history'].includes(space)||b.confirm!==true))
+  return result({error:'unauthorized'},403);
  try{
   let item:any,privateMedia:typeof fetch|undefined,textOnly=false;
   if(privateHistory){
@@ -139,6 +141,11 @@ export async function handleEditorial(b:any,c:Context){
    item=source.items?.find((x:any)=>x.id===id);
    if(!item||!live)throw Error('editorial_unavailable');
    if(JSON.stringify(item)!==JSON.stringify(live))throw Error('editorial_changed');
+  }
+  if(b.action==='editorial_reject'){
+   // Resolve the current authorized item, but do not build/download publication media.
+   const rejected=await c.rpc('ms_ep_reject',{p_space:space,p_id:id,p_revision:await c.hash(JSON.stringify(item)),p_private_history:privateHistory});
+   return result(rejected,rejected.error?409:200);
   }
   if(b.text!==undefined&&typeof b.text!=='string')throw Error('editorial_text_invalid');
   const mediaFetcher:typeof fetch=privateMedia||(space==='finds'

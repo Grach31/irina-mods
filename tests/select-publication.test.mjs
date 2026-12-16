@@ -92,3 +92,24 @@ test('Select ambiguous Telegram outcome or lost database acknowledgement never r
     assert.ok(c.calls.includes('ms_ep_fail'));
   }
 });
+
+test('Private Select rejection needs the exact readable card and owner, not publication approval',async()=>{
+  const {c,b,grant,send}=setup();
+  let state='draft';
+  c.db=async()=>state==='draft'?[]:[{status:state}];
+  c.rpc=async(name,args)=>{
+    assert.equal(name,'ms_ep_reject');assert.equal(args.p_space,'select');
+    assert.equal(args.p_id,b.id+'-'+b.index);assert.equal(args.p_revision,b.fingerprint);
+    state='rejected';return {status:state};
+  };
+  Object.assign(b,{action:'select_status'});
+  assert.equal((await send()).body.status,'draft');
+  b.action='select_reject';
+  assert.equal((await send()).status,403);
+  b.confirm=true;grant.owner=false;
+  assert.equal((await send()).status,403);
+  grant.owner=true;
+  assert.equal((await send()).body.status,'rejected');
+  b.action='select_status';assert.equal((await send()).body.status,'rejected');
+  assert.equal(c.posts.length,0);
+});

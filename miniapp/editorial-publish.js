@@ -16,13 +16,19 @@ class MySpaceEditorialPublisher {
  }
  attach(root,space,id,photoSource,historyRevision){
   const box=document.createElement('div');box.className='ep-actions';box.dataset.epSpace=space;box.dataset.epId=id;
-  const button=document.createElement('button');button.type='button';button.className='ep-open';button.onclick=()=>this.prepare(space,id,undefined,photoSource,historyRevision);box.append(button);root.append(box);this.paint(box);
+  const button=document.createElement('button');button.type='button';button.className='ep-open';button.onclick=()=>this.prepare(space,id,undefined,photoSource,historyRevision);
+  if(['fashion','history'].includes(space)){
+   const reject=document.createElement('button');reject.type='button';reject.className='ep-reject';reject.textContent='Отклонить';
+   reject.onclick=()=>this.reject(space,id,historyRevision);box.append(reject);
+  }
+  box.append(button);root.append(box);this.paint(box);
  }
  paint(box){
   box.hidden=!this.enabled();
-  const state=this.states.get(box.dataset.epSpace+':'+box.dataset.epId),button=box.querySelector('button');box.querySelector('a')?.remove();
-  button.disabled=['published','publishing','uncertain'].includes(state?.status);
-  button.textContent={published:'Опубликовано в Telegram',publishing:'Публикация выполняется…',uncertain:'Отправка требует проверки',failed:state?.next_part>0?'Продолжить публикацию':'Повторить публикацию'}[state?.status]||'Опубликовать в Telegram';
+  const state=this.states.get(box.dataset.epSpace+':'+box.dataset.epId),button=box.querySelector('.ep-open'),reject=box.querySelector('.ep-reject');box.querySelector('a')?.remove();
+  button.disabled=['published','publishing','uncertain','rejected'].includes(state?.status);
+  if(reject){reject.hidden=button.disabled||state?.status==='failed';reject.disabled=this.busy;}
+  button.textContent={rejected:'Отклонено',published:'Опубликовано в Telegram',publishing:'Публикация выполняется…',uncertain:'Отправка требует проверки',failed:state?.next_part>0?'Продолжить публикацию':'Повторить публикацию'}[state?.status]||'Опубликовать в Telegram';
   if(state?.message_ids?.length){const a=document.createElement('a');a.href='https://t.me/stamboi/'+state.message_ids[0];a.target='_blank';a.rel='noopener noreferrer';a.textContent=state.status==='published'?'Открыть пост ↗':'Открыть отправленную часть ↗';box.append(a)}
  }
  repaint(){document.querySelectorAll('[data-ep-space]').forEach(box=>this.paint(box))}
@@ -44,6 +50,20 @@ class MySpaceEditorialPublisher {
   this.syncing=request;return request;
  }
  error(error){return ({history_photo_dimensions:'Оригинальная фотография не подходит по размеру для отправки в Telegram.',fashion_publication_approval_required:'Публичная публикация этой версии ещё не допущена.',editorial_photo_required:'Нужна фотография именно к этому материалу. Публикация без фото недоступна.',media_download_failed:'Не удалось загрузить одно из фото. Ничего нового не отправлено.',media_format_invalid:'Одно из фото имеет неподдерживаемый формат.',media_size_invalid:'Одно из фото превышает допустимый размер.',editorial_changed:'Материал или фото изменились. Открой свежий предпросмотр перед отправкой.',editorial_unavailable:'Материал пока недоступен в опубликованной версии приложения.',editorial_text_invalid:'Проверь текст: он пустой или превышает допустимый объём.',delivery_unconfirmed:'Результат последней отправки требует проверки. Повтор заблокирован, чтобы не создать дубль.',already_processing:'Этот материал уже отправляется.',already_published:'Материал уже опубликован.',partial_revision_changed:'Часть поста уже отправлена, а материал изменился. Сначала нужна ручная сверка канала.',telegram_bot_not_allowed:'У бота нет доступа к каналу.',telegram_bot_not_admin:'Боту нужны права публикации в канале.',telegram_media_invalid:'Telegram отклонил одно из изображений.',telegram_configuration_required:'Нужно проверить подключение бота.'})[error.message]||'Не удалось выполнить действие: '+error.message}
+ async reject(space,id,historyRevision){
+  if(this.busy||!this.enabled()||!['fashion','history'].includes(space)||
+     ['published','publishing','uncertain','failed','rejected'].includes(this.states.get(space+':'+id)?.status))return;
+  if(!window.confirm('Отклонить материал? Он останется в истории, публикация будет закрыта.'))return;
+  const session=this.session;this.busy=true;this.repaint();
+  try{
+   const result=await this.api({action:'editorial_reject',space,id,confirm:true,
+    ...(historyRevision!==undefined?{history_revision:historyRevision}:{})});
+   if(session!==this.session)return;
+   if(result.status!=='rejected')throw Error('rejection_not_available');
+   this.generation++;this.states.set(space+':'+id,{status:'rejected'});this.repaint();
+  }catch(e){if(session===this.session){window.alert(this.error(e));await this.sync(true);}}
+  finally{if(session===this.session){this.busy=false;this.repaint();}}
+ }
  async prepare(space,id,text,photoSource,historyRevision){
   if(this.busy||!this.enabled())return;this.target={space,id,photoSource,historyRevision};this.data=null;this.busy=true;this.close.disabled=false;this.confirm.disabled=true;this.update.disabled=true;this.message.textContent=historyRevision!==undefined?'Загружаю предпросмотр…':'Проверяю материал и фотографии…';this.preview.replaceChildren();this.editor.hidden=true;this.update.hidden=true;
   const session=this.session;
@@ -72,9 +92,9 @@ class MySpaceEditorialPublisher {
     if(session!==this.session||!this.dialog.open)return;
    }
    this.data=data;
-   this.editor.value=data.text;this.editor.hidden=space!=='fashion';this.update.hidden=space!=='fashion';
-   this.message.textContent=data.status==='published'?'Этот материал уже опубликован.':data.status==='uncertain'?'Результат отправки требует ручной проверки.':data.publication_mode==='text'?'Готов текст без фотографий. Отправка только после подтверждения.':data.parts.length>1?'Будет отправлено частей: '+data.parts.length+'. Полный текст сохранён.':'Фото и подпись готовы к отправке.';
-   this.confirm.disabled=['published','publishing','uncertain'].includes(data.status);
+   this.editor.value=data.text;this.editor.hidden=true;this.update.hidden=true;
+   this.message.textContent=data.status==='rejected'?'Материал отклонён.':data.status==='published'?'Этот материал уже опубликован.':data.status==='uncertain'?'Результат отправки требует ручной проверки.':data.publication_mode==='text'?'Готов текст без фотографий. Отправка только после подтверждения.':data.parts.length>1?'Будет отправлено частей: '+data.parts.length+'. Полный текст сохранён.':'Фото и подпись готовы к отправке.';
+   this.confirm.disabled=['published','publishing','uncertain','rejected'].includes(data.status);
    this.confirm.textContent=data.next_part>0?'Подтвердить продолжение публикации':'Подтвердить и опубликовать';
    if(data.status==='failed'&&data.next_part>0)this.message.textContent='Уже отправлено частей: '+data.next_part+'. Будут отправлены только оставшиеся.';
   }catch(e){if(session===this.session){this.data=null;this.message.textContent=this.error(e)}}finally{if(session===this.session){this.busy=false;this.update.disabled=false}}

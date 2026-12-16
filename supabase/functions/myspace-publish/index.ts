@@ -71,7 +71,7 @@ Deno.serve(async req=>{
  return saved.ok?respond({ok:true,configured:true}):respond({error:'credential_store_failed'},502);
  }
  const moderatorId=await moderator(String(b.session||''));if(!moderatorId)return respond({error:'unauthorized'},403);
- if(action==='select_preview'||action==='select_publish'){
+ if(['select_preview','select_publish','select_status','select_reject'].includes(action)){
   const verify=selectVerifier(req,Deno.env,selectOwner);
   if(!verify||moderatorId!=='880098519')return respond({error:'unauthorized'},403);
   const token=(req.headers.get('authorization')||'').slice(7);
@@ -81,7 +81,7 @@ Deno.serve(async req=>{
   const result=await handleSelect(b,context,moderatorId);
   return respond(result.body,result.status);
  }
- if(['editorial_preview','editorial_publish','editorial_list','editorial_status'].includes(action)){
+ if(['editorial_preview','editorial_publish','editorial_list','editorial_status','editorial_reject'].includes(action)){
   const privateEdition=isPrivateFashionId(String(b.space||''),id);
   const includePrivate=moderatorId==='880098519';
   if(privateEdition&&!includePrivate)return respond({error:'unauthorized'},403);

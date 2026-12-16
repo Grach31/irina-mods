@@ -75,6 +75,19 @@ function savedEdit(d) {
   try { return JSON.parse(sessionStorage.getItem(draftsKey(d)) || 'null'); } catch { return null; }
 }
 
+// The same labelled title/body controls serve both editors. Their server adapters,
+ // validation limits and publication approvals stay separate.
+export function createEditorialCopyFields({titleLimit=75,bodyLimit=1500,rows=8,bodyLabel='Совет',
+  titleClass='ep-editor mp-title',bodyClass='ep-editor mp-advice',wrapClass='mp-edit'}={}){
+  const title=el('input',{className:titleClass,maxLength:titleLimit});
+  title.setAttribute('aria-label','Заголовок публикации');
+  const body=el('textarea',{className:bodyClass,rows,maxLength:bodyLimit});
+  body.setAttribute('aria-label',bodyLabel==='Совет'?'Текст совета':'Текст');
+  const titleLabel=el('label',{className:'ep-hint'},'Заголовок',title);
+  const bodyLabelNode=el('label',{className:'ep-hint'},bodyLabel,body);
+  return {root:el('div',{className:wrapClass},titleLabel,bodyLabelNode),title,body};
+}
+
 export class PrivateModaPublisher {
   constructor({api, session, onDecision, groupPrices}) {
     Object.assign(this, {api, session, onDecision, groupPrices});
@@ -85,12 +98,8 @@ export class PrivateModaPublisher {
       onclick: () => { if (!this.publishing) this.dialog.close(); }});
     this.message = el('p', {className: 'ep-message'});
     this.message.setAttribute('role', 'status');
-    this.titleInput = el('input', {className: 'ep-editor mp-title', maxLength: 75});
-    this.titleInput.setAttribute('aria-label', 'Заголовок публикации');
-    this.adviceInput = el('textarea', {className: 'ep-editor mp-advice', rows: 8, maxLength: 1500});
-    this.adviceInput.setAttribute('aria-label', 'Текст совета');
-    this.editor = el('div', {className: 'mp-edit'}, el('label', {className: 'ep-hint', textContent: 'Заголовок'}), this.titleInput,
-      el('label', {className: 'ep-hint', textContent: 'Совет'}), this.adviceInput);
+    const fields = createEditorialCopyFields();
+    this.titleInput=fields.title; this.adviceInput=fields.body; this.editor=fields.root;
     const changed = () => { this.dirty = true; this.data = null; this.paint(); this.say('Текст изменён. Обновите предпросмотр перед публикацией.'); this.remember(); };
     this.titleInput.oninput = changed; this.adviceInput.oninput = changed;
     this.update = el('button', {type: 'button', className: 'ep-update mp-refresh', textContent: 'Обновить предпросмотр',

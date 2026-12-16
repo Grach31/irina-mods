@@ -248,7 +248,7 @@
       const {copy}=edits;
       require(Number.isSafeInteger(copy.revision) && copy.revision>=0 &&
         (!copy.revision || typeof copy.title==='string' && typeof copy.body==='string'));
-      copyEditor(card,api,profile,address,m,copy);
+      await copyEditor(card,api,profile,address,m,copy);
     }
     return {card,expires:Math.min(profile.until??Infinity,m.expires)};
   }
@@ -337,10 +337,16 @@
     return section;
   }
 
-  function copyEditor(card,api,profile,address,m,saved){
+  async function copyEditor(card,api,profile,address,m,saved){
     const controls=el('div','controls'), status=el('div','note');
-    const edit=button('edit','Редактировать'), publish=button('publish','Опубликовать');
-    const fields=el('div','fields'), title=el('input','edit-title'), body=el('textarea','edit-body');
+    const edit=button('edit','Редактировать'), publish=button('publish','Опубликовать в Telegram'), reject=button('reject','Отклонить');
+    const fields=el('div','fields');
+    // My Space supplies the same form component used by Moda. Local GCC keeps its existing adapter.
+    const shared=api.copyFields?await api.copyFields({titleLimit:200,bodyLimit:6000,rows:7,bodyLabel:'Текст',
+      titleClass:'ep-editor mp-title fs-edit-title',bodyClass:'ep-editor mp-advice fs-edit-body',wrapClass:'mp-edit'}):null;
+    const title=shared?.title??el('input','edit-title'), body=shared?.body??el('textarea','edit-body');
+    const canReject=profile.canPublish&&typeof api.moderation==='function';
+    let terminal=false;
     const save=button('save','Сохранить'), cancel=button('cancel','Отмена');
     const approval=el('div','approval'), confirm=button('confirm','Подтвердить публикацию'), back=button('back','Отмена');
     const message=el('p','publication-text');
@@ -352,15 +358,17 @@
     body.rows=7;
     const original=m.body.replace(/\n\nЦены по каталогу \([^\n]+\)\. Текущие цены и наличие не проверялись\.$/u,'');
     const values=()=>({title:saved.title??m.title,body:saved.body??original});
-    fields.append(title,body,el('small','hint','Меняйте только авторский текст. Цены, ссылки и характеристики сохраняются отдельно.'),save,cancel);
+    fields.append(...(shared?[shared.root]:[title,body]),el('small','hint','Меняйте только авторский текст. Цены, ссылки и характеристики сохраняются отдельно.'),save,cancel);
     approval.append(message,confirm,back);
-    controls.append(edit,fields);
-    if(profile.canPublish)controls.append(publish,approval);
+    controls.append(edit);
+    if(canReject)controls.append(reject);
+    if(profile.canPublish)controls.append(publish);
+    controls.append(fields,approval);
     controls.append(status);
     card.append(controls);
     function close(){
       fields.hidden=approval.hidden=true;
-      edit.hidden=publish.hidden=false;
+      edit.hidden=publish.hidden=reject.hidden=terminal;
       card.removeAttribute('data-editing');
     }
     function render(){
@@ -378,7 +386,7 @@
     render();
     edit.onclick=()=>{
       card.dataset.editing='true';
-      edit.hidden=publish.hidden=true;
+      edit.hidden=publish.hidden=reject.hidden=true;
       title.value=values().title;
       body.value=values().body;
       status.textContent='';
@@ -386,6 +394,31 @@
       title.focus();
     };
     cancel.onclick=back.onclick=close;
+    function decision(state){
+      if(state==='draft')return;
+      if(['rejected','published','publishing','uncertain','failed'].includes(state)){
+        terminal=true;close();
+        status.textContent={rejected:'Отклонено',published:'Опубликовано в Telegram',publishing:'Отправка выполняется',uncertain:'Отправка требует проверки',failed:'Публикация требует проверки'}[state];
+      }
+    }
+    if(canReject){
+      edit.disabled=publish.disabled=reject.disabled=true;
+      try{
+        const reply=await api.moderation({...address,action:'select_status'});
+        require(['draft','rejected','published','publishing','uncertain','failed'].includes(reply.status));
+        decision(reply.status);
+        edit.disabled=publish.disabled=reject.disabled=false;
+      }catch{status.textContent='Не удалось проверить статус. Обновите список.';}
+      reject.onclick=async()=>{
+        if(reject.disabled||terminal||!window.confirm('Отклонить подборку? Она останется в истории, публикация будет закрыта.'))return;
+        edit.disabled=publish.disabled=reject.disabled=true;
+        try{
+          const reply=await api.moderation({...address,action:'select_reject',confirm:true});
+          require(reply.status==='rejected');
+          decision(reply.status);
+        }catch{status.textContent='Отклонение не подтверждено. Обновите список.';}
+      };
+    }
     save.onclick=async()=>{
       if(save.disabled)return;
       const change={title:title.value.trim(),body:body.value.trim()};
@@ -405,7 +438,7 @@
     };
     publish.onclick=async()=>{
       if(publish.disabled)return;
-      publish.disabled=edit.disabled=true;
+      publish.disabled=edit.disabled=reject.disabled=true;
       status.textContent='Проверяем права…';
       try{
         const preview=await api.publication({...address,action:'select_preview',revision:saved.revision});
@@ -415,7 +448,7 @@
           status.textContent=preview.status==='published'?'Опубликовано':'Проверьте доставку. Повторная отправка закрыта.';
           return;
         }
-        edit.hidden=publish.hidden=true;
+        edit.hidden=publish.hidden=reject.hidden=true;
         card.dataset.editing='true';
         approval.hidden=false;
         message.textContent='Telegram · '+preview.channel+' · только текст\n\n'+preview.text;
@@ -432,7 +465,7 @@
           publish.disabled=true;
         };
       }catch{status.textContent='Публикация закрыта. Нужен допуск проверенного текста и источников.';}
-      finally{publish.disabled=edit.disabled=false;}
+      finally{publish.disabled=edit.disabled=reject.disabled=false;}
     };
   }
 
