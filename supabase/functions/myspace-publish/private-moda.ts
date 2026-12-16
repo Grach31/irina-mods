@@ -16,7 +16,9 @@ const escape = (value: string) => value.replace(/[&<>"']/g, c =>
 const plain = (html: string) => visibleCaption(html).replace(/\s+/g, ' ').trim();
 
 type Currency = 'RUB' | 'USD';
-type Item = {name: string; shop: string; price: number; currency?: Currency; url: string; photo_sha256: string};
+type PriceSource = {kind: 'catalog'; sha256: string; generated: number; live: false};
+type Item = {name: string; shop: string; price: number; currency?: Currency; url: string; photo_sha256: string;
+  price_source?: PriceSource};
 export type Manifest = {id: string; title: string; text: string; category: string; cover_sha256: string; items: Item[]};
 export type Context = {
   db: (path: string) => Promise<any>;
@@ -52,6 +54,7 @@ export function validManifest(id: string, raw: string): Manifest {
     !/ТЕСТ СВЯЗИ/i.test(m.text) && Array.isArray(m.items) && m.items.length === 3;
   if (!ok) throw new Refused('draft_held_or_invalid');
   const urls = new Set<string>(), photos = new Set<string>([m.cover_sha256]);
+  const snapshots = new Map<string, number>();
   for (const item of m.items) {
     if (!item || typeof item.name !== 'string' || !item.name.trim() || item.name.length > 300 || CONTROL.test(item.name) ||
         typeof item.shop !== 'string' || !item.shop.trim() || item.shop.length > 100 || CONTROL.test(item.shop) ||
@@ -68,10 +71,36 @@ export function validManifest(id: string, raw: string): Manifest {
     if (currency !== (usd ? 'USD' : 'RUB') || Math.round(item.price * 100) / 100 !== item.price) {
       throw new Refused('draft_held_or_invalid');
     }
+    if (Object.hasOwn(item, 'price_source')) {
+      const p = item.price_source;
+      if (!p || typeof p !== 'object' || Array.isArray(p) || Object.keys(p).length !== 4 ||
+          p.kind !== 'catalog' || p.live !== false || typeof p.sha256 !== 'string' || !SHA.test(p.sha256) ||
+          !Number.isSafeInteger(p.generated) || p.generated <= 0 || p.generated > Date.now() / 1000 ||
+          (snapshots.has(p.sha256) && snapshots.get(p.sha256) !== p.generated)) {
+        throw new Refused('draft_held_or_invalid');
+      }
+      snapshots.set(p.sha256, p.generated);
+    }
     urls.add(source.href);
     photos.add(item.photo_sha256);
   }
   return m as Manifest;
+}
+
+const CATALOG_WARNING = 'Текущие цены и наличие не проверялись.';
+
+function catalogDates(items: Item[]) {
+  // Match GCC's grouping by UTC minute, in order of first appearance.
+  const positions = new Map<string, number[]>();
+  for (const [index, item] of items.entries()) {
+    if (!item.price_source) continue;
+    const iso = new Date(item.price_source.generated * 1000).toISOString();
+    const date = `${iso.slice(8,10)}.${iso.slice(5,7)}.${iso.slice(0,4)} ${iso.slice(11,16)} UTC`;
+    if (!positions.has(date)) positions.set(date, []);
+    positions.get(date)!.push(index + 1);
+  }
+  const dates = Array.from(positions, ([date, numbers]) => `№ ${numbers.join(', ')} — ${date}`);
+  return dates.length ? `Цены по каталогу (${dates.join(' · ')}).` : '';
 }
 
 function factLines(m: Manifest) {
@@ -101,7 +130,15 @@ export function editorialParts(m: Manifest) {
       JSON.stringify(hrefs(facts.join('\n'))) !== JSON.stringify(m.items.map(item => item.url))) {
     throw new Refused('draft_held_or_invalid');
   }
-  return {title: m.title, advice: visibleCaption(advice).trim()};
+  const dates = catalogDates(m.items);
+  const notice = dates ? dates + ' ' + CATALOG_WARNING : '';
+  const stored = visibleCaption(advice).trim();
+  // GCC may have already rendered the notice between the advice and the product lines.
+  const body = notice ? stored.replaceAll(notice, '').trim() : stored;
+  if (!body || body.includes('Цены по каталогу (№ ') || (notice && body.includes(CATALOG_WARNING))) {
+    throw new Refused('draft_held_or_invalid');
+  }
+  return {title: m.title, advice: body, dates, notice};
 }
 
 function editedText(value: unknown, fallback: string, min: number, max: number, lines: number) {
@@ -118,8 +155,17 @@ function editedText(value: unknown, fallback: string, min: number, max: number, 
 export function compose(m: Manifest, edit: {title?: unknown; advice?: unknown} = {}) {
   const original = editorialParts(m);
   const title = editedText(edit.title, original.title, 2, 75, 1);
-  const advice = editedText(edit.advice, original.advice, 20, 1500, 8);
-  const html = [`<b>${escape(title)}</b>`, '', escape(advice), '', ...factLines(m)].join('\n');
+  const {dates, notice} = original;
+  // Older session drafts can include the server-owned paragraph in their advice.
+  const input = notice && typeof edit.advice === 'string'
+    ? edit.advice.replaceAll(dates, '').replaceAll(CATALOG_WARNING, '').trim()
+    : edit.advice;
+  // GCC's original advice can be shorter than the minimum for a new edit once the notice is removed.
+  const advice = editedText(input, original.advice, notice && input === original.advice ? 1 : 20, 1500, 8);
+  if (notice && [title, advice].some(s => s.includes('Цены по каталогу (') || s.includes(CATALOG_WARNING))) {
+    throw new Refused('editorial_text_invalid');
+  }
+  const html = [`<b>${escape(title)}</b>`, '', escape(advice), '', ...(notice ? [notice, ''] : []), ...factLines(m)].join('\n');
   return {title, advice, html, length: visibleCaption(html).length,
     edited: title !== original.title || advice !== original.advice};
 }
