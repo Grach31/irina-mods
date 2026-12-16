@@ -35,11 +35,12 @@ jobs:
           trap 'docker rm -f "$name" >/dev/null 2>&1 || true' EXIT
           docker run -d --name "$name" --env POSTGRES_HOST_AUTH_METHOD=trust postgres:17.12
           for i in {1..60}; do
-            if docker exec "$name" pg_isready -U postgres >/dev/null 2>&1; then break; fi
+            if docker exec "$name" pg_isready -h 127.0.0.1 -U postgres >/dev/null 2>&1; then break; fi
             sleep 1
           done
-          db() { docker exec -i "$name" psql -X -v ON_ERROR_STOP=1 -U postgres -d postgres; }
-          printf '%s\n' 'create role anon; create role authenticated; create role service_role;' | db
+          docker exec "$name" pg_isready -h 127.0.0.1 -U postgres
+          db() { docker exec -i "$name" psql -X -v ON_ERROR_STOP=1 -h 127.0.0.1 -U postgres -d postgres; }
+          printf '%s\n' 'create role anon; create role authenticated; create role service_role bypassrls;' | db
           db < supabase/editorial/publications.sql
           db < supabase/migrations/20261216160100_select_publication.sql
           db < supabase/migrations/20261217000100_editorial_rejection.sql
