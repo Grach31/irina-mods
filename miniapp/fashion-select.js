@@ -439,48 +439,37 @@
   function mount(root, profile, api) {
     require(allowed(profile));
     const scope = profile.scope, key = 'fashion-select.v2.' + (profile.accountScope||scope);
-    const pane = el('div', 'pane'), form = el('div', 'form'), links = el('textarea', 'links');
-    const count = el('output', 'count'), add = button('add', 'Вставить');
+    const pane = el('div', 'pane'), form = el('div', 'form'), fields = el('div', 'inputs');
+    const count = el('output', 'count'), add = button('add', '+ Добавить ссылку');
+    const paste = button('paste','Вставить'), actions = el('div', 'bar');
     const send = button('send', 'Создать подборку'), note = el('div', 'note'), error = el('div', 'error');
-    const details = el('details'), wishes = el('input', 'wish'), actions = el('div', 'bar');
     const head = el('div', 'bar'), bar = el('div', 'bar'), reload = button('reload', 'Обновить');
     const history = el('div', 'history');
     let closed = false, busy = false, pending = null, serial = 0, blobs = [];
+    let lines = [''], pasteError = '', generation = 0;
     count.setAttribute('aria-live', 'polite');
     error.setAttribute('role', 'alert');
     note.setAttribute('role', 'status');
-    links.setAttribute('aria-label', 'Ссылки');
-    links.rows = 3;
-    links.placeholder = 'Вставьте одну или несколько ссылок\nКаждую с новой строки';
-    wishes.placeholder = 'Например, образ для офиса';
-    wishes.setAttribute('aria-label', 'Пожелание');
-    for (const field of [links, wishes]) {
-      field.spellcheck = false;
-      field.autocomplete = 'off';
-      field.autocapitalize = 'off';
-      field.setAttribute('autocorrect', 'off');
-    }
     head.append(el('strong', '', 'Ссылки'), count);
-    add.setAttribute('aria-label','Вставить ссылку из буфера обмена');
-    details.append(el('summary', '', 'Пожелание к подборке'), wishes,
-      el('small','hint','Пожелание передаётся стилисту ИИ. Не вводите личные данные и пароли.'));
-    actions.append(add, send);
-    form.append(head, links, actions, details, error, note);
-    form.append(el('small','hint','Товары соберём вместе в Moda. Для каждой новости создадим карточку Fashion Daily.'));
+    paste.setAttribute('aria-label','Вставить ссылки из буфера обмена');
+    actions.append(add, paste);
+    form.append(head, fields, actions, error, send, note);
+    form.append(el('small','hint','Галочка означает, что формат ссылки верный. Товары и новости проверим при создании подборки.'));
     bar.append(el('strong', '', 'Мои подборки'), reload);
     pane.append(form, directory(), bar, history);
     root.replaceChildren(pane);
     try {
       const saved = JSON.parse(sessionStorage.getItem(key));
       if (saved) {
-        links.value = saved.links;
-        wishes.value = saved.wishes;
-        pending = saved.pending;
+        const restored=Array.isArray(saved.lines)?saved.lines:String(saved.links||'').split('\n');
+        if(restored.length && restored.every(s=>typeof s==='string'))lines=restored;
+        // A pending packet must replay byte for byte, including any legacy optional fields.
+        pending = saved.pending || null;
       }
     } catch { note.textContent = 'Хранилище вкладки недоступно.'; }
     function save() {
       try {
-        sessionStorage.setItem(key, JSON.stringify({links:links.value, wishes:wishes.value, pending}));
+        sessionStorage.setItem(key, JSON.stringify({lines, pending}));
         return true;
       } catch {
         note.textContent = 'Не удалось сохранить ввод в этой вкладке.';
@@ -488,40 +477,125 @@
       }
     }
     function packet(id) {
-      return {version:2, request_id:id, urls:links.value.split('\n').filter(line => line.trim()), wishes:wishes.value};
+      return {version:2, request_id:id, urls:lines.map(s=>s.trim()).filter(Boolean)};
+    }
+    function syntax(value) {
+      try {
+        const u=new URL(value);
+        return /^https:\/\/[^/?#@\s:]+(?:[/?#]|$)/.test(value) && !u.username && !u.password &&
+          u.hostname.includes('.') && !/^[0-9.]+$/.test(u.hostname) && !/[\s\\\u0000-\u001f\u007f]|%(?![\da-f]{2})/i.test(value);
+      } catch { return false; }
     }
     function update() {
       const sample = packet('0'.repeat(32)), n = sample.urls.length;
       count.textContent = n + '/20';
-      error.textContent = n > 20 ? 'Можно отправить до 20 ссылок. Уберите лишние строки.' :
-        utf8.encode(wishes.value).length > 1024 ? 'Сократите пожелание до 1024 байт.' :
-        utf8.encode(JSON.stringify(sample)).length > maxBytes ? 'Превышен размер заявки. Проверьте длину строк.' : '';
-      send.disabled = busy || pending?.blocked || !!error.textContent || (!pending && !n);
+      let invalid=0;
+      lines.forEach((s,i)=>{
+        const value=s.trim(), ok=value&&syntax(value), row=fields.children[i];
+        const state=row.querySelector('.fs-check');
+        state.textContent=value?(ok?'✓':'!'):'';
+        state.title=value?(ok?'Верный формат URL':'Проверьте ссылку HTTPS'):'';
+        state.setAttribute('aria-label',state.title);
+        row.querySelector('input').setAttribute('aria-invalid',String(!!value&&!ok));
+        if(value&&!ok&&!invalid)invalid=i+1;
+      });
+      add.disabled=lines.length>=20;
+      error.textContent = pasteError || (n > 20 ? 'Можно отправить до 20 ссылок. Удалите лишние строки.' :
+        invalid ? 'Проверьте ссылку №'+invalid+'. Нужен полный адрес https://…' :
+        utf8.encode(JSON.stringify(sample)).length > maxBytes ? 'Превышен размер заявки. Проверьте длину строк.' : '');
+      send.disabled = busy || pending?.blocked || (!pending && (!!error.textContent || !n));
       send.textContent = busy ? 'Отправляем…' : pending?.blocked ? 'Остановлено' : pending ? 'Повторить отправку' : 'Создать подборку';
     }
     function changed() {
+      generation++;
+      pasteError='';
       if (!busy && !pending) note.textContent = '';
       save();
       update();
     }
-    function append(text) {
-      if (closed) return;
-      const before = links.value;
-      links.value = before + (before && !before.endsWith('\n') ? '\n' : '') + text;
-      links.focus();
-      links.setSelectionRange(links.value.length, links.value.length);
-      links.scrollTop = links.scrollHeight;
+    function insert(text,index) {
+      if(closed)return;
+      // Preserve the original URL bytes, including case, query order and percent escapes.
+      const urls=Array.from(text.matchAll(/(?:^|[\s«("'<>])((?:https?|ftp):\/\/[^\s<>"«»]+)/giu),m=>{
+        const url=m[1];
+        return url.includes('?')?url:url.replace(/[.,;!]+$/,'').replace(/\)$/,s=>url.includes('(')?s:'');
+      });
+      if(!urls.length || urls.some(u=>!syntax(u))){
+        pasteError=urls.length?'Проверьте адреса. Вставьте полные ссылки https://…':'В тексте нет ссылки. Скопируйте адрес https://…';
+        update();
+        return;
+      }
+      const next=lines.slice();
+      next.splice(index,1,...urls);
+      const n=next.filter(s=>s.trim()).length;
+      if(n>20){
+        pasteError='Вставка отменена. Получится '+n+' из 20 ссылок. Вставьте меньше за один раз.';
+        update();
+        return;
+      }
+      lines=next.length>20?next.filter(s=>s.trim()):next;
+      renderInputs();
       changed();
     }
-    links.oninput = wishes.oninput = changed;
-    links.onpaste = event => {
-      event.preventDefault();
-      append(event.clipboardData?.getData('text/plain') || '');
+    function renderInputs(focus) {
+      fields.replaceChildren();
+      lines.forEach((s,i)=>{
+        const row=el('div','entry'), number=el('span','ordinal',String(i+1));
+        const input=el('input','links'), check=el('span','check'), remove=button('remove','×');
+        input.type='text';
+        input.inputMode='url';
+        input.value=s;
+        input.placeholder='Вставьте ссылку';
+        input.setAttribute('aria-label','Ссылка '+(i+1));
+        input.spellcheck=false;
+        input.autocomplete='off';
+        input.autocapitalize='off';
+        input.setAttribute('autocorrect','off');
+        input.onpaste=event=>{
+          const text=event.clipboardData?.getData('text/plain');
+          if(text!=null){event.preventDefault();insert(text,i);}
+        };
+        input.oninput=()=>{
+          if(/\s/.test(input.value.trim()) && /https?:\/\//i.test(input.value)){
+            const text=input.value;
+            input.value=lines[i];
+            insert(text,i);
+            return;
+          }
+          lines[i]=input.value;
+          changed();
+        };
+        remove.setAttribute('aria-label','Удалить ссылку '+(i+1));
+        remove.onclick=()=>{
+          lines.splice(i,1);
+          if(!lines.length)lines.push('');
+          renderInputs(Math.min(i,lines.length-1));
+          changed();
+        };
+        row.append(number,input,check,remove);
+        fields.append(row);
+      });
+      if(focus!=null)fields.children[focus].querySelector('input').focus();
+    }
+    add.onclick=()=>{
+      if(lines.length>=20)return;
+      lines.push('');
+      renderInputs(lines.length-1);
+      changed();
     };
-    add.onclick = async () => {
-      try { append(await navigator.clipboard.readText()); }
-      catch { append(''); note.textContent = 'Вставьте ссылку в новую строку.'; }
+    paste.onclick=async()=>{
+      const before=generation;
+      try {
+        const text=await navigator.clipboard.readText();
+        if(before!==generation || closed)return;
+        const i=lines.findIndex(s=>!s.trim());
+        insert(text,i<0?lines.length:i);
+      } catch {
+        if(!closed)note.textContent='Нажмите на поле ссылки и выберите «Вставить».';
+      }
     };
+    renderInputs();
+    save();
 
     function expire() {
       pending = null;
@@ -536,11 +610,12 @@
         return;
       }
       if (ack.status === 'queued' && /^[a-f0-9]{64}$/.test(ack.job_id)) {
-        if (links.value === snap.links) links.value = '';
-        else if (links.value.startsWith(snap.links + (snap.links.endsWith('\n') ? '' : '\n'))) {
-          links.value = links.value.slice(snap.links.length).replace(/^\n/, '');
-        }
-        if (wishes.value === sent.wishes) wishes.value = '';
+        const submitted=snap.lines || snap.links.split('\n');
+        lines=lines.filter((value,i)=>value.trim() && value!==submitted[i]);
+        if(!lines.length)lines=[''];
+        pasteError='';
+        generation++;
+        renderInputs();
         note.textContent = 'Заявка принята. Статусы ниже.';
       } else {
         require(ack.status === 'rejected' && !ack.job_id);
@@ -689,7 +764,7 @@
     }
     send.onclick = async () => {
       if (busy || closed || send.disabled) return;
-      if (!pending) pending = {links:links.value, packet:packet(crypto.randomUUID().replaceAll('-', ''))};
+      if (!pending) pending = {lines:lines.slice(), packet:packet(crypto.randomUUID().replaceAll('-', ''))};
       if (!save()) { update(); return; }
       busy = true;
       polls = 0;
