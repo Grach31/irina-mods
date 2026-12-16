@@ -241,7 +241,14 @@
         await append(part);
       }
     }
-    return {card,expires:m.expires};
+    if(profile.accountScope){
+      const address={id,index:row.index,fingerprint:row.fingerprint};
+      const {copy}=await api.copy(address);
+      require(Number.isSafeInteger(copy.revision) && copy.revision>=0 &&
+        (!copy.revision || typeof copy.title==='string' && typeof copy.body==='string'));
+      copyEditor(card,api,profile,address,m,copy);
+    }
+    return {card,expires:Math.min(profile.until??Infinity,m.expires)};
   }
 
   async function renderPart(card,m,group,blobs){
@@ -305,7 +312,7 @@
   ];
   function directory(){
     const section=el('section','shops'), line=el('div','bar'), list=el('div','stores');
-    const toggle=button('reload','Все магазины');
+    const toggle=button('directory','Все магазины');
     line.append(el('strong','','Магазины'),toggle);
     section.append(line,list,el('small','hint','Можно вставить и другую точную ссылку. Доступность проверим для каждого материала.'));
     list.id='fsStores';
@@ -328,9 +335,108 @@
     return section;
   }
 
+  function copyEditor(card,api,profile,address,m,saved){
+    const controls=el('div','controls'), status=el('div','note');
+    const edit=button('edit','Редактировать'), publish=button('publish','Опубликовать');
+    const fields=el('div','fields'), title=el('input','edit-title'), body=el('textarea','edit-body');
+    const save=button('save','Сохранить'), cancel=button('cancel','Отмена');
+    const approval=el('div','approval'), confirm=button('confirm','Подтвердить публикацию'), back=button('back','Отмена');
+    const message=el('p','publication-text');
+    status.setAttribute('role','status');
+    title.setAttribute('aria-label','Заголовок');
+    body.setAttribute('aria-label','Текст');
+    title.maxLength=200;
+    body.maxLength=6000;
+    body.rows=7;
+    const original=m.body.replace(/\n\nЦены по каталогу \([^\n]+\)\. Текущие цены и наличие не проверялись\.$/u,'');
+    const values=()=>({title:saved.title??m.title,body:saved.body??original});
+    fields.append(title,body,el('small','hint','Меняйте только авторский текст. Цены, ссылки и характеристики сохраняются отдельно.'),save,cancel);
+    approval.append(message,confirm,back);
+    controls.append(edit,fields);
+    if(profile.canPublish)controls.append(publish,approval);
+    controls.append(status);
+    card.append(controls);
+    function close(){
+      fields.hidden=approval.hidden=true;
+      edit.hidden=publish.hidden=false;
+      card.removeAttribute('data-editing');
+    }
+    function render(){
+      const heading=card.querySelector('.fs-headline'), copy=heading.parentNode;
+      copy.querySelectorAll('.fs-paragraph').forEach(p=>p.remove());
+      heading.textContent=values().title;
+      let after=heading;
+      for(const text of values().body.split(/\n\n+/)){
+        const p=el('p','paragraph',text);
+        after.after(p);
+        after=p;
+      }
+    }
+    close();
+    render();
+    edit.onclick=()=>{
+      card.dataset.editing='true';
+      edit.hidden=publish.hidden=true;
+      title.value=values().title;
+      body.value=values().body;
+      status.textContent='';
+      fields.hidden=false;
+      title.focus();
+    };
+    cancel.onclick=back.onclick=close;
+    save.onclick=async()=>{
+      if(save.disabled)return;
+      const change={title:title.value.trim(),body:body.value.trim()};
+      if(!change.title||!change.body||/[\d<>@₽$€]|https?[:/]|www\.|рубл|наличи|артикул|\b(rub|usd|eur)\b/iu.test(change.title+' '+change.body)){
+        status.textContent='Заполните заголовок и текст без чисел, цен, артикулов и ссылок.';
+        return;
+      }
+      save.disabled=cancel.disabled=title.disabled=body.disabled=true;
+      try{
+        const reply=await api.edit({...address,...change,revision:saved.revision});
+        require(reply.copy.revision===saved.revision+1&&reply.copy.title===change.title&&reply.copy.body===change.body);
+        saved=reply.copy;
+        render(); close();
+        status.textContent='Сохранено';
+      }catch{status.textContent='Сохранение не подтверждено. Скопируйте правки и обновите список.';}
+      finally{save.disabled=cancel.disabled=title.disabled=body.disabled=false;}
+    };
+    publish.onclick=async()=>{
+      if(publish.disabled)return;
+      publish.disabled=edit.disabled=true;
+      status.textContent='Проверяем права…';
+      try{
+        const preview=await api.publication({...address,action:'select_preview',revision:saved.revision});
+        require(preview.channel==='@stamboi'&&/^[a-f0-9]{64}$/.test(preview.digest)&&preview.text);
+        status.textContent='';
+        if(preview.status!=='draft'){
+          status.textContent=preview.status==='published'?'Опубликовано':'Проверьте доставку. Повторная отправка закрыта.';
+          return;
+        }
+        edit.hidden=publish.hidden=true;
+        card.dataset.editing='true';
+        approval.hidden=false;
+        message.textContent='Telegram · '+preview.channel+' · только текст\n\n'+preview.text;
+        confirm.onclick=async()=>{
+          if(confirm.disabled)return;
+          confirm.disabled=back.disabled=true;
+          try{
+            const sent=await api.publication({...address,action:'select_publish',revision:saved.revision,
+              digest:preview.digest,channel:preview.channel,confirm:true});
+            require(sent.status==='published');
+            status.textContent='Опубликовано в Telegram · '+preview.channel;
+          }catch{status.textContent='Доставка не подтверждена. Проверьте журнал публикаций.';}
+          close();
+          publish.disabled=true;
+        };
+      }catch{status.textContent='Публикация закрыта. Нужен допуск проверенного текста и источников.';}
+      finally{publish.disabled=edit.disabled=false;}
+    };
+  }
+
   function mount(root, profile, api) {
     require(allowed(profile));
-    const scope = profile.scope, key = 'fashion-select.v2.' + scope;
+    const scope = profile.scope, key = 'fashion-select.v2.' + (profile.accountScope||scope);
     const pane = el('div', 'pane'), form = el('div', 'form'), links = el('textarea', 'links');
     const count = el('output', 'count'), add = button('add', 'Вставить');
     const send = button('send', 'Создать подборку'), note = el('div', 'note'), error = el('div', 'error');
@@ -442,7 +548,11 @@
       save();
       update();
     }
-    let timer, expiryTimer, observer, polls = 0;
+    let timer, expiryTimer, observer, polls = 0, pages = 1;
+    const more=button('more','Показать ещё');
+    pane.append(more);
+    more.hidden=true;
+    more.onclick=()=>{pages++;void refresh();};
     function observe(cards,version) {
       observer?.disconnect();
       clearTimeout(expiryTimer);
@@ -500,7 +610,16 @@
           }
         }
         if (closed || version !== serial) return;
+        more.hidden=true;
         const response = await api.history();
+        for(let i=1;i<pages&&response.next;i++){
+          const chunk=await api.history(response.next);
+          require(chunk.scope===scope && chunk.accountScope===profile.accountScope);
+          response.groups.push(...chunk.groups);
+          response.next=chunk.next;
+        }
+        if(closed||version!==serial)return;
+        more.hidden=!response.next;
         require(allowed(response) && response.offline === profile.offline && response.scope === scope);
         for (const [pos, group] of response.groups.entries()) {
           if (closed || version !== serial) return revoke(next);
@@ -555,7 +674,12 @@
       history.replaceChildren(list);
       observe(ok ? cards : new Map(),version);
       if (ok && waiting && !profile.offline && polls++ < 720 && !document.hidden)
-        timer = setTimeout(refresh, 5000);
+        timer = setTimeout(poll, 5000);
+      function poll(){
+        if(closed)return;
+        if(history.querySelector('[data-editing]'))timer=setTimeout(poll,5000);
+        else void refresh();
+      }
       return ok;
     }
     send.onclick = async () => {
@@ -589,9 +713,25 @@
     if (pending?.blocked) note.textContent = 'Отправка остановлена до проверки расходов.';
     else if (pending) note.textContent = 'Приём не подтверждён. Повтор отправит тот же снимок.';
     reload.onclick = refresh;
+    const expireSession=()=>{
+      if(closed)return;
+      if(profile.until*1000>Date.now()){
+        expiry=setTimeout(expireSession,Math.min(2147483647,profile.until*1000-Date.now()));
+        return;
+      }
+      closed=true;
+      observer?.disconnect();
+      clearTimeout(timer);
+      clearTimeout(expiryTimer);
+      revoke(blobs);
+      root.replaceChildren(el('p','empty','Срок доступа истёк.'));
+    };
+    let expiry;
+    if(profile.accountScope)expireSession();
     update();
     void refresh();
     return {refresh, close(wipe = false) {
+      clearTimeout(expiry);
       closed = true;
       observer?.disconnect();
       clearTimeout(expiryTimer);

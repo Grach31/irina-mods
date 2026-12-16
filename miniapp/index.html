@@ -582,7 +582,7 @@ const ownerId='9983fe8e-9a69-4ed5-b8ec-f8e056c2f280';
 let selectView=null,selectProfile=null,selectStand=null,selectOnly=false,selectUid=null;
 function resetSelect(){
  selectView?.close(true);
- if(selectProfile)try{sessionStorage.removeItem('fashion-select.v2.'+selectProfile.scope)}catch{}
+ if(selectProfile)try{sessionStorage.removeItem('fashion-select.v2.'+(selectProfile.accountScope||selectProfile.scope))}catch{}
  selectProfile=selectView=selectStand=selectUid=null;selectOnly=false;
  $('selectBack').textContent='‹ Все разделы';
  $('openSelect').classList.add('hidden');
@@ -639,7 +639,7 @@ async function scopedSelect(session){
  const uid=session.user.id;
  const scopeFor=async subject=>Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',
   new TextEncoder().encode(JSON.stringify(['select-profile',subject])))),v=>v.toString(16).padStart(2,'0')).join('');
- const expected=await scopeFor(uid), shared=uid===ownerId?await scopeFor('myspace'):null;
+ const expected=await scopeFor(uid), shared=await scopeFor('myspace');
  let profile;
  async function call(op,body){
   const current=await authSession();
@@ -653,7 +653,9 @@ async function scopedSelect(session){
   },12000);
   if(!response.ok&&![401,403].includes(response.status))throw Error('select_unconfirmed');
   if(!response.ok||data?.channel!=='select_v2'||(data.scope!==expected&&data.scope!==shared)||!window.FashionSelect.allowed(data)||
-     (profile&&(data.scope!==profile.scope||data.offline!==profile.offline))){
+     (data.accountScope!==undefined && data.accountScope!==expected)||
+     (uid!==ownerId&&data.scope===shared&&data.accountScope!==expected)||
+     (profile&&(data.scope!==profile.scope||data.offline!==profile.offline||data.accountScope!==profile.accountScope))){
    if(profile&&selectProfile===profile)revokeSelect();
    throw Error('select_access');
   }
@@ -670,7 +672,18 @@ async function scopedSelect(session){
   }
   return reply;
  }
- return {profile,api:{send,receipt:packet=>call('receipt',JSON.stringify(packet)),history:()=>call('history'),
+ return {profile,api:{send,receipt:packet=>call('receipt',JSON.stringify(packet)),history:after=>call('history',after?JSON.stringify({after}):undefined),
+   copy:cmd=>call('copy',JSON.stringify(cmd)),edit:cmd=>call('edit',JSON.stringify(cmd)),
+   publication:async cmd=>{
+    if(!profile.canPublish||!pwaModerator||!pwaSession||selectProfile!==profile)throw Error('select_access');
+    const bearer=await authAccessToken();
+    if(!bearer||selectProfile!==profile)throw Error('select_access');
+    const {response,data}=await msRequestJSON(PUBLISH_API,{method:'POST',headers:{'Content-Type':'application/json',
+      Authorization:'Bearer '+bearer},body:JSON.stringify({...cmd,session:pwaSession}),cache:'no-store',
+      redirect:'error',credentials:'omit',signal:authScope.signal},45000);
+    if(!response.ok||selectProfile!==profile)throw Error(data.error||'select_publication');
+    return data;
+   },
    card:(id,index,fingerprint)=>call('card',JSON.stringify({id,index,fingerprint}))}};
 }
 function revokeSelect(){

@@ -103,12 +103,29 @@ async function privateRow(grant, scope, id, row, index) {
   return row;
 }
 
+async function command(request,limit,empty=false){
+  check(request.body,'body');
+  const buffer=new Uint8Array(limit), reader=request.body.getReader();
+  let length=0;
+  try{
+    for(;;){
+      const {value,done}=await reader.read();
+      if(done)break;
+      check(length+value.length<=limit,'size');
+      buffer.set(value,length);
+      length+=value.length;
+    }
+  }finally{await reader.cancel();}
+  if(empty&&!length)return {};
+  return JSON.parse(new TextDecoder('utf-8',{fatal:true}).decode(buffer.slice(0,length)));
+}
+
 export async function selectRequest(request, headers, verify = null) {
   const h = {...headers, 'Cache-Control':'no-store', 'Access-Control-Allow-Headers':'authorization,content-type'};
   const response = (value, status=200) => Response.json(value, {status, headers:h});
   if (request.method === 'OPTIONS') return new Response(null, {status:204, headers:h});
   const action = new URL(request.url).search;
-  if (!verify || request.method !== 'POST' || !['?select=profile','?select=submit','?select=receipt','?select=history','?select=card'].includes(action))
+  if (!verify || request.method !== 'POST' || !['?select=profile','?select=submit','?select=receipt','?select=history','?select=card','?select=copy','?select=edit'].includes(action))
     return response({error:'select_disabled'}, 403);
   let authorized = false;
   try {
@@ -123,7 +140,25 @@ export async function selectRequest(request, headers, verify = null) {
     const {subject,offline} = grant;
     const scope = await sha(encoder.encode(JSON.stringify(['select-profile', subject])));
     const profile = {scope, offline, channel:'select_v2'};
+    if(grant.account){
+      profile.accountScope=await sha(encoder.encode(JSON.stringify(['select-profile',grant.account])));
+      profile.until=grant.until;
+      profile.canPublish=grant.owner===true;
+    }
     let out = {};
+    if(action==='?select=copy'||action==='?select=edit'){
+      const edit=action==='?select=edit', cmd=await command(request,edit?26000:256);
+      const {id,index,fingerprint,revision,title,body}=cmd;
+      check(grant.account && !offline && typeof id==='string' && /^[a-f0-9]{32}$/.test(id) &&
+        Number.isInteger(index)&&index>=0&&index<20&&typeof fingerprint==='string'&&/^[a-f0-9]{64}$/.test(fingerprint) &&
+        Object.keys(cmd).every(k=>['id','index','fingerprint'].includes(k)||
+          edit&&['revision','title','body'].includes(k)),'address');
+      if(edit)check(Number.isSafeInteger(revision)&&revision>=0&&text(title)&&text(body)&&title.trim()&&
+          title.length<=200&&body.trim()&&body.length<=6000,'copy');
+      const saved=await (edit?grant.edit(cmd):grant.copy(cmd));
+      check(Number.isSafeInteger(saved.revision)&&saved.revision>=0&&(!edit||saved.revision===revision+1),'revision');
+      out.copy=saved;
+    }
     if (action === '?select=submit' || action === '?select=receipt') {
       const {id,bytes,hash} = await snapshot(request);
       check(valid(grant), 'access');
@@ -135,18 +170,7 @@ export async function selectRequest(request, headers, verify = null) {
     }
     if (action === '?select=card') {
       check(subject==='myspace' && !offline && grant.card && request.body,'access');
-      const reader=request.body.getReader(), buffer=new Uint8Array(256);
-      let offset=0;
-      try {
-        for (;;) {
-          const {value,done}=await reader.read();
-          if(done)break;
-          check(offset+value.length<=buffer.length,'size');
-          buffer.set(value,offset);
-          offset+=value.length;
-        }
-      } finally {await reader.cancel();}
-      const {id,index,fingerprint}=JSON.parse(new TextDecoder().decode(buffer.slice(0,offset)));
+      const {id,index,fingerprint}=await command(request,256);
       check(typeof id==='string' && /^[a-f0-9]{32}$/.test(id) && Number.isInteger(index) && index>=0 &&
         index<20 && typeof fingerprint==='string' && /^[a-f0-9]{64}$/.test(fingerprint),'address');
       const body=await grant.card(id,index,fingerprint);
@@ -167,7 +191,10 @@ export async function selectRequest(request, headers, verify = null) {
       out={body};
     }
     if (action === '?select=history') {
-      const history = await grant.read();
+      const after=grant.account&&request.body?(await command(request,80,true)).after:null;
+      check(after==null||typeof after==='string'&&/^[a-f0-9]{32}$/.test(after),'cursor');
+      const history = await grant.read(after);
+      if(grant.account && history?.next)out.next=history.next;
       check(history?.scope === scope && history.offline === offline && Array.isArray(history.groups) &&
         history.groups.every(g => g.scope === scope && Array.isArray(g.rows)), 'binding');
       out.groups = [];
@@ -181,7 +208,7 @@ export async function selectRequest(request, headers, verify = null) {
     }
     authorized = false;
     const current = await verify(token);
-    check(valid(current) && current.subject === subject && current.offline === offline, 'access');
+    check(valid(current) && current.subject === subject && current.offline === offline && current.account===grant.account && current.until===grant.until, 'access');
     return response({...profile,...out});
   } catch { return response({error:'select_refused'}, authorized ? 409 : 403); }
 }
