@@ -1613,7 +1613,7 @@ async function loadFashion(force=false){
 }
 
 const strip=s=>String(s||'').replace(/<[^>]+>/g,' ').replace(/\s+/g,' ').trim();
-const MODA_CATEGORIES={clothing:'Одежда',bags:'Сумки',shoes:'Обувь',jewelry:'Украшения',accessories:'Аксессуары'};
+const MODA_CATEGORIES={clothing:'Одежда',bags:'Сумки',shoes:'Обувь',jewelry:'Украшения',accessories:'Аксессуары',watches:'Часы',eyewear:'Очки'};
 const category=t=>({picks:'Подборка',looks:'Готовые образы',news:'Новости моды',history:'История моды',album:'Фотоальбом',item:'Образ'})[t]||'Материал';
 const draftLabel=d=>d.privatePreview?MODA_CATEGORIES[d.modaCategory]||'Приватная подборка':category(d.type);
 const localMedia=d=>'media/'+encodeURIComponent(d.id)+'.jpg'+(d.media_sha256?'?v='+encodeURIComponent(d.media_sha256.slice(0,16)):'');
@@ -1629,7 +1629,7 @@ let modaRequest=null,publicModa=[],privateModa=[],privateReader=null,publicAt=0,
 let modaDecisions=new Map(),privatePublisher=null;
 const PRIVATE_DECISIONS=['published','rejected','failed','publishing','uncertain'];
 const modaCards=new Map(),privateImages=new Map();
-const privateModaModule=()=>import('./private-moda.mjs?v=20261129-publish');
+const privateModaModule=()=>import('./private-moda.mjs?v=20261216-currencies');
 const mayReadPrivate=()=>!!pwaSession&&!readonly;
 const needsPrivate=()=>mayReadPrivate()&&currentSpace==='moda';
 
@@ -1863,6 +1863,22 @@ function closeModaDetail(){
  $('postText').replaceChildren();$('actions').replaceChildren();active=null;
  if(wasOpen)setModaCoversActive(true);
 }
+// Keep each displayed amount with its unit without changing the signed text.
+function groupModaPrices(root){
+ const walker=document.createTreeWalker(root,NodeFilter.SHOW_TEXT),nodes=[];
+ while(walker.nextNode())nodes.push(walker.currentNode);
+ for(const node of nodes){
+  if(node.parentElement.closest('a'))continue;
+  const parts=node.data.split(/(\b\d{1,3}(?: \d{3})*(?:,\d{2})? (?:₽|USD\b))/g);
+  if(parts.length===1)continue;
+  node.replaceWith(...parts.map((text,i)=>{
+   if(i%2===0)return text;
+   const amount=document.createElement('span');
+   amount.className='moda-amount';amount.style.whiteSpace='nowrap';amount.textContent=text;
+   return amount;
+  }));
+ }
+}
 function open(d,{preservePosition=false}={}){
  if(!d.privatePreview&&!['published','rejected'].includes(d.meta.status))return;
  const detail=$('detail'),gallery=$('gallery');
@@ -1899,6 +1915,7 @@ const name=node.tagName.toLowerCase();let dest=parent;if(['b','i','a'].includes(
 for(const child of Array.from(node.childNodes))appendSafe(child,dest);
 if(['p','div','li','br'].includes(name))parent.append(document.createElement('br'))}
 for(const child of Array.from(source.body.firstElementChild?.childNodes||[]))appendSafe(child,target);
+if(d.privatePreview)groupModaPrices(target);
 const accessLabel=$('detailAccessLabel');if(accessLabel)accessLabel.textContent=readonly?'Stambo.i / Просмотр':'Stambo.i / Модерация';
 const actions=$('actions');actions.replaceChildren();
 if(d.privatePreview){privateModaActions(d,actions);
@@ -1936,15 +1953,15 @@ async function privateModaAct(action,d){
   if(!confirm('Отклонить эту подборку? Она уйдёт из очереди публикации. В Telegram ничего не отправляется.'))return;
   modaAction=true;
   try{await publishApi({action:'private_moda_reject',session,id:d.id,revision:d.revision},signal);if(!signal.aborted){privateModaStatus(d.id,'rejected');closeModaDetail()}}
-  catch(e){if(!signal.aborted){const mod=await import('./private-moda-publish.mjs?v=20261129-publish').catch(()=>null);alert(mod?mod.errorText(e):'Действие не выполнено: '+e.message)}}
+  catch(e){if(!signal.aborted){const mod=await import('./private-moda-publish.mjs?v=20261216-currencies').catch(()=>null);alert(mod?mod.errorText(e):'Действие не выполнено: '+e.message)}}
   finally{modaAction=false}
   return;
  }
  modaAction=true;
  try{
-  const mod=await import('./private-moda-publish.mjs?v=20261129-publish');
+  const mod=await import('./private-moda-publish.mjs?v=20261216-currencies');
   if(signal.aborted||session!==pwaSession)return;
-  privatePublisher??=new mod.PrivateModaPublisher({api:(payload)=>publishApi(payload,authScope.signal),session,onDecision:privateModaStatus});
+  privatePublisher??=new mod.PrivateModaPublisher({api:(payload)=>publishApi(payload,authScope.signal),session,onDecision:privateModaStatus,groupPrices:groupModaPrices});
   privatePublisher.open(d,{edit:action==='edit'});
  }catch(e){if(!signal.aborted)alert('Не удалось открыть публикацию: '+e.message)}
  finally{modaAction=false}

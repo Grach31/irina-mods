@@ -7,7 +7,7 @@ import {TelegramRejected, telegramRejection, visibleCaption} from './core.ts';
 
 export const PRIVATE_MODA_ID = /^\d{4}-\d{2}-\d{2}-gcc-[a-f0-9]{16,64}$/;
 export const PRIVATE_MODA_ACTIONS = ['private_moda_preview', 'private_moda_publish', 'private_moda_reject'];
-const CATEGORIES = new Set(['clothing', 'bags', 'shoes', 'jewelry', 'accessories']);
+const CATEGORIES = new Set(['clothing', 'bags', 'shoes', 'jewelry', 'accessories', 'watches', 'eyewear']);
 const SHA = /^[a-f0-9]{64}$/;
 const CONTROL = /[\x00-\x08\x0b-\x1f\x7f]/;
 const PHOTO_CAPTION = 1024, TEXT_MESSAGE = 4096;
@@ -15,7 +15,8 @@ const escape = (value: string) => value.replace(/[&<>"']/g, c =>
   ({'&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'}[c]!));
 const plain = (html: string) => visibleCaption(html).replace(/\s+/g, ' ').trim();
 
-type Item = {name: string; shop: string; price: number; url: string; photo_sha256: string};
+type Currency = 'RUB' | 'USD';
+type Item = {name: string; shop: string; price: number; currency?: Currency; url: string; photo_sha256: string};
 export type Manifest = {id: string; title: string; text: string; category: string; cover_sha256: string; items: Item[]};
 export type Context = {
   db: (path: string) => Promise<any>;
@@ -33,10 +34,10 @@ class Refused extends Error {
   constructor(code: string, status = 409) { super(code); this.code = code; this.status = status; }
 }
 
-export function money(value: number) {
+export function money(value: number, currency: Currency = 'RUB') {
   const fixed = Math.round(value * 100) / 100;
   const [whole, cents] = fixed.toFixed(2).split('.');
-  return whole.replace(/\B(?=(\d{3})+(?!\d))/g, ' ') + (cents === '00' ? '' : ',' + cents) + ' ₽';
+  return whole.replace(/\B(?=(\d{3})+(?!\d))/g, ' ') + (cents === '00' ? '' : ',' + cents) + (currency === 'USD' ? ' USD' : ' ₽');
 }
 
 export function validManifest(id: string, raw: string): Manifest {
@@ -61,6 +62,12 @@ export function validManifest(id: string, raw: string): Manifest {
     try { source = new URL(item.url); } catch { throw new Refused('draft_held_or_invalid'); }
     if (source.protocol !== 'https:' || source.username || source.password || /[\x00-\x20\x7f]/.test(item.url) ||
         urls.has(source.href)) throw new Refused('draft_held_or_invalid');
+    // Match GCC verify_manifest. Missing currency is historical RUB, explicit null is invalid.
+    const currency = Object.hasOwn(item, 'currency') ? item.currency : 'RUB';
+    const usd = source.hostname === 'glasseslit.com' || source.hostname === 'www.glasseslit.com';
+    if (currency !== (usd ? 'USD' : 'RUB') || Math.round(item.price * 100) / 100 !== item.price) {
+      throw new Refused('draft_held_or_invalid');
+    }
     urls.add(source.href);
     photos.add(item.photo_sha256);
   }
@@ -69,20 +76,26 @@ export function validManifest(id: string, raw: string): Manifest {
 
 function factLines(m: Manifest) {
   const lines = m.items.map(item =>
-    `• <a href="${escape(item.url)}">${escape(item.name)} — ${escape(item.shop)}</a> — ${money(item.price)}`);
-  const total = m.items.reduce((sum, item) => sum + Math.round(item.price * 100), 0) / 100;
-  return [...lines, '', `<b>Итого ${money(total)}</b>`];
+    `• <a href="${escape(item.url)}">${escape(item.name)} — ${escape(item.shop)}</a> — ${money(item.price, item.currency)}`);
+  const cents = {RUB: 0, USD: 0};
+  for (const item of m.items) cents[item.currency ?? 'RUB'] += Math.round(item.price * 100);
+  const total = (['RUB', 'USD'] as const).filter(code => cents[code])
+    .map(code => money(cents[code] / 100, code)).join(' + ');
+  return [...lines, '', `<b>Итого ${total}</b>`];
 }
 
 // The approved layout: bold title, empty line, advice, empty line, product lines,
 // empty line, bold total. The stored product part must match the item data exactly.
 export function editorialParts(m: Manifest) {
   const lines = m.text.split('\n');
-  const [title, blank, advice, gap] = lines;
-  const facts = lines.slice(4);
+  const [title, blank] = lines;
+  // GCC may include paragraphs. Keep the three product lines and total anchored to the end.
   const expected = factLines(m);
+  const facts = lines.slice(-expected.length);
+  const gap = lines.at(-expected.length - 1);
+  const advice = lines.slice(2, -expected.length - 1).join('\n');
   const hrefs = (text: string) => [...text.matchAll(/href="([^"]*)"/g)].map(x => visibleCaption(x[1]));
-  if (!/^<b>[^<]+<\/b>$/.test(title || '') || plain(title) !== m.title || blank !== '' || !advice?.trim() ||
+  if (!/^<b>[^<]+<\/b>$/.test(title || '') || plain(title) !== m.title || blank !== '' || !advice.trim() || /[<>]/.test(advice) ||
       gap !== '' || facts.length !== expected.length ||
       facts.some((line, i) => plain(line) !== plain(expected[i])) ||
       JSON.stringify(hrefs(facts.join('\n'))) !== JSON.stringify(m.items.map(item => item.url))) {
@@ -98,7 +111,8 @@ function editedText(value: unknown, fallback: string, min: number, max: number, 
   if (text.length < min || text.length > max || CONTROL.test(text) || text.split('\n').length > lines) {
     throw new Refused('editorial_text_invalid');
   }
-  return text;
+  // Preserve GCC paragraph breaks when confirming an unchanged preview.
+  return value === fallback ? fallback : text;
 }
 
 export function compose(m: Manifest, edit: {title?: unknown; advice?: unknown} = {}) {

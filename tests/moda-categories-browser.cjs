@@ -11,7 +11,7 @@ const {chromium, devices} = require('playwright');
 
 const current = path.resolve(__dirname, '..');
 const owner = '9983fe8e-9a69-4ed5-b8ec-f8e056c2f280';
-const LABELS = {clothing:'Одежда',bags:'Сумки',shoes:'Обувь',jewelry:'Украшения',accessories:'Аксессуары'};
+const LABELS = {clothing:'Одежда',bags:'Сумки',shoes:'Обувь',jewelry:'Украшения',accessories:'Аксессуары',watches:'Часы',eyewear:'Очки'};
 const mime = {'.html':'text/html','.css':'text/css','.js':'text/javascript','.mjs':'text/javascript',
  '.json':'application/json','.webmanifest':'application/manifest+json','.svg':'image/svg+xml','.png':'image/png','.webp':'image/webp'};
 const art = fs.readFileSync(path.join(current, 'miniapp/assets/editorial/moda.webp'));
@@ -113,6 +113,13 @@ async function main(){
   for (const m of manifests) {
    const shown = all.filter(c => c.title === (m.title || c.title) && (m.category ? c.label === LABELS[m.category] : c.label === 'Приватная подборка'));
    assert(shown.length >= 1, 'card for ' + m.id);
+  }
+  if (!process.argv[2]) {
+   await page.locator('#list .draft').filter({hasText:'Приватная подборка'}).click();
+   await page.locator('#detail.visible').waitFor();
+   assert.equal(await page.locator('#actions button').count(),0,'early v1 is read-only');
+   assert((await page.locator('#postText').textContent()).includes('Старая подборка'));
+   await page.locator('#back').click();
   }
   const before = storage.length;
   for (const [category,label] of Object.entries(LABELS)) {

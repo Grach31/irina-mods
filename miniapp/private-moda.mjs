@@ -1,18 +1,25 @@
 // Private Moda: existing Supabase Auth and owner-only bucket. No Telegram or public Pages writes.
 const BUCKET='myspace-moda-drafts',MAX=5000000,ID=/^\d{4}-\d{2}-\d{2}-gcc-[a-f0-9]{16,64}$/,HASH=/^[a-f0-9]{64}$/;
-export const MODA_CATEGORIES=Object.freeze({clothing:'Одежда',bags:'Сумки',shoes:'Обувь',jewelry:'Украшения',accessories:'Аксессуары'});
+export const MODA_CATEGORIES=Object.freeze({clothing:'Одежда',bags:'Сумки',shoes:'Обувь',jewelry:'Украшения',accessories:'Аксессуары',watches:'Часы',eyewear:'Очки'});
 const need=(ok,msg)=>{if(!ok)throw Error(msg)};
 const digest=async bytes=>Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',bytes)),n=>n.toString(16).padStart(2,'0')).join('');
 const path=(id,name)=>'drafts/'+id+'/'+name;
 const validUrl=u=>{try{const p=new URL(u);return typeof u==='string'&&p.protocol==='https:'&&!p.username&&!p.password}catch{return false}};
+// GCC v1 omits RUB. Only the two exact Glasseslit hosts use native USD.
+function validPrice(item){
+ const usd=['glasseslit.com','www.glasseslit.com'].includes(new URL(item.url).hostname);
+ const currency=Object.hasOwn(item,'currency')?item.currency:'RUB';
+ return currency===(usd?'USD':'RUB')&&Number.isFinite(item.price)&&item.price>0&&item.price<=10000000&&
+  Math.round(item.price*100)/100===item.price;
+}
 export function validateManifest(m,id){
  need(m&&m.schema_version===1&&m.id===id&&ID.test(id)&&m.mode==='private_preview'&&m.publication_allowed===false&&m.rights_verified===false,'Invalid private manifest');
  need(HASH.test(m.cover_sha256)&&HASH.test(m.source_archive_sha256)&&typeof m.text==='string'&&m.text.length<=12000,'Invalid manifest metadata');
  // Category manifests add category and title to v1; earlier previews have neither.
- if('category' in m||'title' in m)need(Object.hasOwn(MODA_CATEGORIES,m.category)&&typeof m.title==='string'&&m.title.trim()===m.title&&m.title.length>=1&&m.title.length<=75&&!/[\x00-\x1f]/.test(m.title),'Invalid collection metadata');
+ if('category' in m||'title' in m)need(typeof m.category==='string'&&Object.hasOwn(MODA_CATEGORIES,m.category)&&typeof m.title==='string'&&m.title.trim()===m.title&&m.title.length>=1&&m.title.length<=75&&!/[\x00-\x1f]/.test(m.title),'Invalid collection metadata');
  need(Array.isArray(m.items)&&m.items.length===3,'Expected three items');
  const ids=new Set([m.cover_sha256]),urls=new Set();
- for(const i of m.items){need(i&&typeof i.name==='string'&&i.name.length>0&&i.name.length<=300&&typeof i.shop==='string'&&i.shop.length<=100&&validUrl(i.url)&&Number.isFinite(i.price)&&i.price>0&&i.price<=10000000&&HASH.test(i.photo_sha256)&&!ids.has(i.photo_sha256)&&!urls.has(i.url),'Invalid or duplicate product');ids.add(i.photo_sha256);urls.add(i.url)}
+ for(const i of m.items){need(i&&typeof i.name==='string'&&i.name.length>0&&i.name.length<=300&&typeof i.shop==='string'&&i.shop.length<=100&&validUrl(i.url)&&validPrice(i)&&HASH.test(i.photo_sha256)&&!ids.has(i.photo_sha256)&&!urls.has(i.url),'Invalid or duplicate product');ids.add(i.photo_sha256);urls.add(i.url)}
  return [...ids];
 }
 async function bytesOf(blob,limit){need(blob&&blob.size>0&&blob.size<=limit,'Invalid object size');return new Uint8Array(await blob.arrayBuffer())}
