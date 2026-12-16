@@ -269,9 +269,20 @@ async function main(){
    for (let i=0;i<4;i++) {
     if(i) await page.locator('#galleryNext').click();
     await page.waitForFunction(i=>{
-     const image=document.querySelectorAll('#gallery img')[i];
-     return image?.naturalWidth>0 && image.src.startsWith('blob:');
+     const gallery=document.querySelector('#gallery'), image=gallery.querySelectorAll('img')[i];
+     return image?.naturalWidth>0 && image.src.startsWith('blob:') &&
+      Math.abs(gallery.scrollLeft-i*gallery.clientWidth)<1 &&
+      document.querySelectorAll('#galleryDots .gallery-dot')[i]?.getAttribute('aria-current')==='true';
     },i);
+    const image=page.locator('#gallery img').nth(i);
+    await image.evaluate(img=>img.decode());
+    const digest=await image.evaluate(async img=>{
+     const bytes=await (await fetch(img.src)).arrayBuffer();
+     return Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',bytes)),
+      b=>b.toString(16).padStart(2,'0')).join('');
+    });
+    const m=drafts[key].manifest;
+    assert.equal(digest,i===0?m.cover_sha256:m.items[i-1].photo_sha256);
     if(!i) await capture(key+'-cover');
    }
    await page.locator('#postText b').last().evaluate(el=>el.scrollIntoView({block:'center'}));
