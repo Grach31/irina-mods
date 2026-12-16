@@ -429,7 +429,7 @@ html[data-ms-theme="light"].oura-active { color-scheme: light; }
 .ep-actions:is([data-ep-space="fashion"], [data-ep-space="history"]) > .ep-reject {
   min-height:46px; max-width:100%; margin:0; padding:12px 14px;
   border:1px solid var(--ms-text); border-radius:12px;
-  background:transparent; color:var(--ms-text); font:600 12px/1.4 inherit;
+  background:transparent; color:var(--ms-text);
   font-family:inherit; font-size:12px; font-weight:600; line-height:1.4;
   text-align:center; overflow-wrap:anywhere; white-space:normal;
 }

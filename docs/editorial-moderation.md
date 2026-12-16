@@ -18,6 +18,5 @@ back up, apply the new migration once, deploy the compatible publication Edge
 function, then deploy Pages. Keep rollback order explicit: old claim code must not
 be restored while rejected rows exist. No actual Telegram sends during acceptance.
 Verify both devices, unchanged publication rights, historical receipts, no duplicate
-or concurrent publish/reject, and no card deletion. SQL acceptance must run on an
-isolated database; GitHub checks alone do not prove the migration. The GCC mirror of
+or concurrent publish/reject, and no card deletion. The targeted PR workflow runs SQL acceptance on a fresh isolated PostgreSQL 17.12 database; compare production definitions before release. The GCC mirror of
 fashion-select.js needs a separately coordinated sync before its next release.

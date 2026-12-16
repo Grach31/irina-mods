@@ -445,7 +445,8 @@
         require(preview.channel==='@stamboi'&&/^[a-f0-9]{64}$/.test(preview.digest)&&preview.text);
         status.textContent='';
         if(preview.status!=='draft'){
-          status.textContent=preview.status==='published'?'Опубликовано':'Проверьте доставку. Повторная отправка закрыта.';
+          decision(preview.status);
+          if(!terminal)status.textContent='Проверьте доставку. Повторная отправка закрыта.';
           return;
         }
         edit.hidden=publish.hidden=reject.hidden=true;
@@ -459,8 +460,12 @@
             const sent=await api.publication({...address,action:'select_publish',revision:saved.revision,
               digest:preview.digest,channel:preview.channel,confirm:true});
             require(sent.status==='published');
+            decision('published');
             status.textContent='Опубликовано в Telegram · '+preview.channel;
-          }catch{status.textContent='Доставка не подтверждена. Проверьте журнал публикаций.';}
+          }catch{
+            decision('uncertain');
+            status.textContent='Доставка не подтверждена. Проверьте журнал публикаций.';
+          }
           close();
           publish.disabled=true;
         };

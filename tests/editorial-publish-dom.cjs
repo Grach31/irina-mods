@@ -20,5 +20,5 @@ const fs=require('node:fs'),path=require('node:path'),assert=require('node:asser
  doc.querySelector('[data-ep-id="decline"] .ep-reject').click();await settle(()=>!ui.busy&&ui.states.get('history:decline')?.status==='rejected');
  assert(doc.querySelector('[data-ep-id="decline"] .ep-open').disabled);assert.equal(sends,1);
  enabled=false;ui.repaint();assert([...doc.querySelectorAll('.ep-actions')].every(x=>x.hidden));
- console.log('PASS: buttons, read-only preview, editable news, full history, approval-only single send, failed image blocking and published link');window.happyDOM.abort();
+ console.log('PASS: read-only editorial previews, durable rejection, approval-only single send, failed image blocking and published link');window.happyDOM.abort();
 })().catch(e=>{console.error(e);process.exit(1)});
