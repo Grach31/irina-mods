@@ -350,3 +350,77 @@ html[data-ms-theme="light"].oura-active { color-scheme: light; }
 #ouraSpace .oura-eval-list { border-color: var(--ms-line); }
 #ouraSpace .oura-chartbox svg { background: #23191f; border-radius: 8px; }
 #ouraSpace .oura-chartbox svg .oura-hit { outline-offset: -2px; }
+
+/* Editorial moderation actions: reuse Moda's sizing and theme without changing
+   publication authorization or adding unsupported moderation actions. */
+.detail-actions,
+#selectSpace .fs-controls,
+.ep-actions:is([data-ep-space="fashion"], [data-ep-space="history"]) {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  gap: 9px;
+}
+.detail-actions > button,
+#selectSpace .fs-controls > button,
+#selectSpace .fs-controls :is(.fs-fields,.fs-approval) > button,
+.ep-actions:is([data-ep-space="fashion"], [data-ep-space="history"]) > .ep-open {
+  min-height: 46px;
+  min-width: 0;
+  max-width: 100%;
+  margin: 0;
+  padding: 12px 14px;
+  border: 1px solid var(--ms-text);
+  border-radius: 12px;
+  background: transparent;
+  color: var(--ms-text);
+  font-family: inherit;
+  font-size: 12px;
+  font-weight: 600;
+  line-height: 1.4;
+  text-align: center;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+.detail-actions > button:not(.secondary),
+#selectSpace .fs-controls :is(.fs-publish,.fs-confirm,.fs-save),
+.ep-actions:is([data-ep-space="fashion"], [data-ep-space="history"]) > .ep-open {
+  border-color: var(--ms-primary);
+  background: var(--ms-primary);
+  color: var(--ms-primary-text);
+}
+.detail-actions > button:disabled,
+#selectSpace .fs-controls button:disabled,
+.ep-actions:is([data-ep-space="fashion"], [data-ep-space="history"]) > .ep-open:disabled {
+  opacity: .46;
+  cursor: default;
+}
+#selectSpace .fs-controls {
+  margin-top: 0;
+}
+#selectSpace .fs-controls > :is(.fs-fields,.fs-approval,.fs-note) {
+  flex: 0 0 100%;
+  min-width: 0;
+  margin: 0;
+}
+#selectSpace .fs-controls > .fs-note:empty {
+  display: none;
+}
+#selectSpace .fs-controls :is(.fs-fields,.fs-approval) > button + button {
+  margin-inline-start: 9px;
+}
+.ep-actions:is([data-ep-space="fashion"], [data-ep-space="history"]) {
+  margin-top: 12px;
+  padding: 0;
+  border: 0;
+}
+.fashion-article > .ep-actions[data-ep-space="fashion"] {
+  margin: 0 21px 16px;
+}
+.fashion-article:has(> .ep-actions[data-ep-space="fashion"]:not([hidden])) > .fashion-article-body {
+  padding-bottom: 12px;
+}
+.ep-actions:is([data-ep-space="fashion"], [data-ep-space="history"])[hidden] {
+  display: none;
+}
