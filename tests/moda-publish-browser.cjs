@@ -12,6 +12,7 @@ const {chromium, webkit, devices} = require('playwright');
 
 const {cases, feedCard} = require('./moda-feed-fixtures.cjs');
 const desktop = process.argv.includes('--desktop');
+const notice = 'Цены по каталогу (№ 1, 3 — 01.01.2024 00:00 UTC). Текущие цены и наличие не проверялись.';
 const current = path.resolve(__dirname, '..');
 const owner = '9983fe8e-9a69-4ed5-b8ec-f8e056c2f280';
 const LABELS = {clothing:'Одежда',bags:'Сумки',shoes:'Обувь',jewelry:'Украшения',accessories:'Аксессуары'};
@@ -52,6 +53,12 @@ async function main(){
    : Buffer.concat([photos[(i+j)%photos.length], Buffer.from([i+6,j])]));
   const keys = own.map(sha);
   const manifest = feedCard(key, id, keys);
+  if (key === 'mixed') {
+   for (const i of [0,2]) {
+    manifest.items[i].price_source = {kind:'catalog', sha256:sha('fixture'), generated:1704067200, live:false};
+   }
+   manifest.text = manifest.text.replace('\n\n•', '\n\n'+notice+'\n\n•');
+  }
   fixtures.set('drafts/'+id, new Map([['manifest.json',Buffer.from(JSON.stringify(manifest))],
    ...keys.map((k,j) => [k+'.jpg',own[j]])]));
   drafts[key] = {id, manifest, title:manifest.title};
@@ -297,11 +304,14 @@ async function main(){
    assert((await dialog.locator('.ep-copy').textContent()).includes('Итого '+total));
    assert.deepEqual(await intact(dialog.locator('.ep-copy')),expected);
    if(key==='mixed') {
+    assert.equal((await dialog.locator('.ep-copy').textContent()).split(notice).length,2);
+    assert(!(await dialog.locator('.mp-advice').inputValue()).includes('Цены по каталогу'));
     await dialog.locator('.mp-title').fill('Сравниваем три оправы');
     await dialog.locator('.mp-advice').fill('Выберите удобную форму и проверьте посадку.');
     assert(await dialog.locator('.ep-confirm').isDisabled());
     await dialog.locator('.mp-refresh').click();
     await page.waitForFunction(()=>document.querySelector('.moda-publish-dialog .ep-copy')?.textContent.includes('Сравниваем три оправы'));
+    assert.equal((await dialog.locator('.ep-copy').textContent()).split(notice).length,2);
     await dialog.locator('.ep-copy b').last().evaluate(el=>el.scrollIntoView({block:'center'}));
     await capture('mixed-edit');
    }
@@ -314,7 +324,10 @@ async function main(){
    const album=sends.at(-1).media;
    assert.equal(album.length,4);
    assert(album[0].caption.endsWith('<b>Итого '+total+'</b>'));
-   if(key==='mixed') assert(album[0].caption.includes('Сравниваем три оправы'));
+   if(key==='mixed') {
+    assert(album[0].caption.includes('Сравниваем три оправы'));
+    assert.equal(album[0].caption.split(notice).length,2);
+   }
    await closeDialog();
    await back();
    console.log(JSON.stringify({engine:engine.name(),key,total,viewport:page.viewportSize(),photos:album.length}));

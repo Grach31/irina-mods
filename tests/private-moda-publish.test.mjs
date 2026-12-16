@@ -359,6 +359,91 @@ for (const mode of ['photos', 'text_only']) {
   });
 }
 
+test('only the verified source determines the notice, including after deliberate deletion', async () => {
+  const d = catalogDraft(), h = harness(d);
+  const p = await h.preview();
+  const oldAdvice = p.advice + '\n\n' + catalogNotice;
+  for (const advice of [oldAdvice, oldAdvice.replace(catalogNotice, ''), oldAdvice.replace(catalogWarning, ''),
+    oldAdvice + '\n\n' + catalogNotice, p.advice + '\n\n' + catalogWarning]) {
+    const edited = await h.preview({advice, price_source:null, notice:''});
+    assert.equal(edited.html, p.html);
+    assert.equal(edited.confirm, p.confirm);
+  }
+  const missing = catalogDraft(m => { m.text = m.text.replace(catalogNotice + '\n\n', ''); });
+  assert.equal((await harness(missing).preview()).html, p.html);
+  const duplicate = catalogDraft(m => { m.text = m.text.replace(catalogNotice, catalogNotice + '\n\n' + catalogNotice); });
+  assert.equal((await harness(duplicate).preview()).html, p.html);
+  assert.equal((await h.preview({advice:oldAdvice.replace('2024', '2022')})).error, 'editorial_text_invalid');
+  assert.equal((await h.preview({title:catalogWarning})).error, 'editorial_text_invalid');
+});
+
+test('only catalog positions appear, grouped by UTC minute with no age limit', async () => {
+  const d = catalogDraft(m => {
+    delete m.items[1].price_source;
+    m.items[2].price_source = {...m.items[0].price_source, generated:1704067259, sha256:sha('another')};
+    m.text = m.text.replace(catalogNotice + '\n\n', '');
+  });
+  const p = await harness(d).preview();
+  assert(p.html.includes('Цены по каталогу (№ 1, 3 — 01.01.2024 00:00 UTC). ' + catalogWarning));
+  const legacy = feedDraft('mixed');
+  assert.equal((await harness(legacy).preview()).html, legacy.manifest.text);
+});
+
+test('short original GCC advice still confirms, new short advice remains invalid', async () => {
+  const d = catalogDraft(m => {
+    m.text = m.text.slice(0, m.text.indexOf('\n\n')) + '\n\nФорма &amp; фактура.\n\n' + m.text.slice(m.text.indexOf(catalogNotice));
+  });
+  const h = harness(d);
+  assert.equal((await h.preview({advice:'Иной текст.'})).error, 'editorial_text_invalid');
+  assert.equal((await h.publish({mode:'text_only'})).http, 200);
+  assert.equal(h.state.sends[0].form.get('text'), d.manifest.text);
+});
+
+test('malformed or contradictory provenance blocks preview and publication before claim', async () => {
+  const source = catalogDraft().manifest.items[1].price_source;
+  const invalid = [null, [], 'catalog', {}, ...[
+    {kind:'web'}, {live:true}, {live:0}, {live:'false'}, {live:undefined}, {verified:true},
+    {sha256:'a'.repeat(63)}, {sha256:'A'.repeat(64)}, {sha256:'z'.repeat(64)}, {sha256:[source.sha256]},
+    {generated:'1704067200'}, {generated:0}, {generated:-1}, {generated:1.5}, {generated:1704067200000},
+    {generated:Math.floor(Date.now()/1000)+3600}, {sha256:sha('first')},
+  ].map(change => ({...source,...change}))];
+  for (const value of invalid) {
+    const d = catalogDraft(m => { m.items[1].price_source = value; });
+    assert.throws(() => validManifest(d.id, d.raw), {code:'draft_held_or_invalid'});
+    await refused(d);
+  }
+  await refused(catalogDraft(m => { m.text = m.text.replace('01.01.2024', '02.01.2024'); }));
+  await refused(catalogDraft(m => { m.items.forEach(item => delete item.price_source); }));
+  async function refused(d) {
+    const h = harness(d);
+    assert.equal((await h.preview()).error, 'draft_held_or_invalid');
+    const r = await h.call({action:'private_moda_publish', mode:'photos', confirm:sha('fake')});
+    assert.equal(r.error, 'draft_held_or_invalid');
+    assert.equal(h.state.claims + h.state.sends.length, 0);
+  }
+});
+
+test('the notice counts toward the photo caption limit and is never truncated', async () => {
+  const h = harness(catalogDraft());
+  const p = await h.preview({advice:replacement});
+  const advice = 'я'.repeat(1024 - p.length + replacement.length);
+  const over = await h.preview({advice:advice+'я'});
+  assert.equal(over.length, 1025);
+  assert.equal(over.too_long, true);
+  assert.equal((await h.publish({advice:over.advice, mode:'photos'})).error, 'caption_too_long');
+  assert.equal(h.state.claims + h.state.sends.length, 0);
+  const text = await h.preview({advice:over.advice, mode:'text_only'});
+  assert.equal(text.limit, 4096);
+  assert.equal(text.too_long, false);
+  assert.equal(text.html, over.html);
+  const at = await h.preview({advice});
+  assert.equal(at.length, 1024);
+  assert.equal(at.too_long, false);
+  assert(at.html.includes(catalogNotice));
+  assert.equal((await h.publish({advice})).http, 200);
+  assert.equal(JSON.parse(h.state.sends[0].form.get('media'))[0].caption, at.html);
+});
+
 for (const key of Object.keys(feeds.cases)) {
   test('GCC v1 ' + key + ' preserves item prices, paragraphs and native totals through confirmation', async () => {
     const d = feedDraft(key);

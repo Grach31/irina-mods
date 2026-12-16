@@ -1,5 +1,13 @@
 # Private Moda pilot
 
+### Catalog prices in the final preview (2026-12-16)
+
+[GCC #133](https://github.com/Grach31/grach-control-center/pull/133) supplies an optional `price_source` on each private Moda item. The server checks the manifest revision and requires exactly `kind: "catalog"`, a lowercase 64-digit hexadecimal `sha256`, a positive integer `generated` in Unix seconds no later than server time, and `live: false`. One digest must have one generation time. The server checks the metadata supplied by GCC without downloading the catalog. There is no age cutoff.
+
+The server groups item numbers by UTC minute and inserts the dates and “Текущие цены и наличие не проверялись.” once, between the editable advice and the products. The paragraph counts toward the Telegram limit and is part of the exact HTML the owner confirms. A missing paragraph is rebuilt from the items. Conflicting dates or malformed sources block preview and publication. A stale editor can submit the original paragraph without duplicating it. Cards without catalog data keep their existing layout.
+
+For rollback, suspend publication of catalog cards before reverting this handler. Preserve all drafts and publication records. The previous handler can lose the warning after an edit.
+
 ### GCC product feed compatibility (2026-12-16)
 
 Tested against [GCC #131 at bb0ed2a](https://github.com/Grach31/grach-control-center/tree/bb0ed2a462c43ba2b15c8ddae1e9867f9bff6d9a). Private v1 adds two category labels, `watches` (Часы) and `eyewear` (Очки). The original five categories still work. Earlier previews without both category and title remain view-only. A missing currency denotes RUB. An explicit currency must be RUB or USD and agree with the product URL. GCC currently assigns USD only to glasseslit.com and www.glasseslit.com. Price is a positive JSON number with at most two fractional digits, up to 10,000,000.

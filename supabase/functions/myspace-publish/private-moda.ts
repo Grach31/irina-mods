@@ -89,7 +89,7 @@ export function validManifest(id: string, raw: string): Manifest {
 
 const CATALOG_WARNING = 'Текущие цены и наличие не проверялись.';
 
-function catalogNotice(items: Item[]) {
+function catalogDates(items: Item[]) {
   // Match GCC's grouping by UTC minute, in order of first appearance.
   const positions = new Map<string, number[]>();
   for (const [index, item] of items.entries()) {
@@ -100,7 +100,7 @@ function catalogNotice(items: Item[]) {
     positions.get(date)!.push(index + 1);
   }
   const dates = Array.from(positions, ([date, numbers]) => `№ ${numbers.join(', ')} — ${date}`);
-  return dates.length ? `Цены по каталогу (${dates.join(' · ')}). ${CATALOG_WARNING}` : '';
+  return dates.length ? `Цены по каталогу (${dates.join(' · ')}).` : '';
 }
 
 function factLines(m: Manifest) {
@@ -130,14 +130,15 @@ export function editorialParts(m: Manifest) {
       JSON.stringify(hrefs(facts.join('\n'))) !== JSON.stringify(m.items.map(item => item.url))) {
     throw new Refused('draft_held_or_invalid');
   }
-  const notice = catalogNotice(m.items);
+  const dates = catalogDates(m.items);
+  const notice = dates ? dates + ' ' + CATALOG_WARNING : '';
   const stored = visibleCaption(advice).trim();
   // GCC may have already rendered the notice between the advice and the product lines.
   const body = notice ? stored.replaceAll(notice, '').trim() : stored;
-  if (!body || body.includes('Цены по каталогу (') || (notice && body.includes(CATALOG_WARNING))) {
+  if (!body || body.includes('Цены по каталогу (№ ') || (notice && body.includes(CATALOG_WARNING))) {
     throw new Refused('draft_held_or_invalid');
   }
-  return {title: m.title, advice: body, notice};
+  return {title: m.title, advice: body, dates, notice};
 }
 
 function editedText(value: unknown, fallback: string, min: number, max: number, lines: number) {
@@ -154,9 +155,12 @@ function editedText(value: unknown, fallback: string, min: number, max: number, 
 export function compose(m: Manifest, edit: {title?: unknown; advice?: unknown} = {}) {
   const original = editorialParts(m);
   const title = editedText(edit.title, original.title, 2, 75, 1);
-  const notice = original.notice;
+  const {dates, notice} = original;
   // Older session drafts can include the server-owned paragraph in their advice.
-  const input = notice && typeof edit.advice === 'string' ? edit.advice.replaceAll(notice, '').trim() : edit.advice;
+  const input = notice && typeof edit.advice === 'string'
+    ? edit.advice.replaceAll(dates, '').replaceAll(CATALOG_WARNING, '').trim()
+    : edit.advice;
+  // GCC's original advice can be shorter than the minimum for a new edit once the notice is removed.
   const advice = editedText(input, original.advice, notice && input === original.advice ? 1 : 20, 1500, 8);
   if (notice && [title, advice].some(s => s.includes('Цены по каталогу (') || s.includes(CATALOG_WARNING))) {
     throw new Refused('editorial_text_invalid');
