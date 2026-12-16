@@ -319,6 +319,46 @@ function feedDraft(key, mutate = () => {}) {
   return {...d, id, manifest, raw, revision: sha(raw)};
 }
 
+const catalogWarning = 'Текущие цены и наличие не проверялись.';
+const catalogNotice = 'Цены по каталогу (№ 1, 3 — 01.01.2024 00:00 UTC · № 2 — 20.05.2025 12:04 UTC). ' + catalogWarning;
+const replacement = 'Сравните посадку оправы и длину дужек перед выбором.';
+
+function catalogDraft(mutate = () => {}) {
+  return feedDraft('mixed', m => {
+    m.items.forEach((item, index) => {
+      item.price_source = {kind:'catalog', sha256:sha(index === 1 ? 'second' : 'first'),
+        generated:index === 1 ? 1747742640 : 1704067200, live:false};
+    });
+    m.text = m.text.replace('\n\n•', '\n\n' + catalogNotice + '\n\n•');
+    mutate(m);
+  });
+}
+
+for (const mode of ['photos', 'text_only']) {
+  test('catalog dates survive owner edits and exact confirmation in ' + mode, async () => {
+    const d = catalogDraft(), h = harness(d);
+    const original = await h.preview({mode});
+    assert.equal(original.html, d.manifest.text);
+    const renamed = await h.preview({mode, title:'Оправа для офиса'});
+    assert.equal(renamed.html, original.html.replace(original.title, renamed.title));
+    const edited = await h.preview({mode, advice:replacement});
+    assert.equal(edited.html.split(catalogNotice).length, 2);
+    assert.equal(edited.html.split(catalogWarning).length, 2);
+    assert.equal(edited.advice, replacement);
+    assert(!original.advice.includes(catalogWarning));
+    assert.equal(edited.html.slice(edited.html.indexOf('•')), original.html.slice(original.html.indexOf('•')));
+    assert(edited.html.endsWith('<b>Итого 14 990 ₽ + 70,05 USD</b>'));
+    const request = {action:'private_moda_publish', mode, title:edited.title, advice:edited.advice};
+    assert.equal((await h.call({...request, confirm:original.confirm})).error, 'editorial_changed');
+    assert.equal(h.state.claims, 0);
+    assert.equal((await h.call({...request, confirm:edited.confirm})).http, 200);
+    const form = h.state.sends[0].form;
+    assert.equal(mode === 'photos' ? JSON.parse(form.get('media'))[0].caption : form.get('text'), edited.html);
+    assert.equal((await h.call({...request, confirm:edited.confirm})).error, 'already_published');
+    assert.equal(h.state.sends.length, 1);
+  });
+}
+
 for (const key of Object.keys(feeds.cases)) {
   test('GCC v1 ' + key + ' preserves item prices, paragraphs and native totals through confirmation', async () => {
     const d = feedDraft(key);
