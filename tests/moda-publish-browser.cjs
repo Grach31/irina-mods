@@ -1,5 +1,5 @@
 // End-to-end manual publication of private Moda drafts in a mobile browser.
-// node tests/moda-publish-browser.cjs
+// node tests/moda-publish-browser.cjs [--desktop] [--webkit]
 // The page talks to the real myspace-publish private Moda handler, which runs here in
 // Node with in-memory Storage, database and a test Telegram transport. Nothing leaves
 // the machine and no real Telegram message is sent.
@@ -8,8 +8,11 @@ const {createHash} = require('node:crypto');
 const fs = require('node:fs');
 const path = require('node:path');
 const http = require('node:http');
-const {chromium, devices} = require('playwright');
+const {chromium, webkit, devices} = require('playwright');
 
+const {cases, feedCard} = require('./moda-feed-fixtures.cjs');
+const desktop = process.argv.includes('--desktop');
+const notice = 'Цены по каталогу (№ 1, 3 — 01.01.2024 00:00 UTC). Текущие цены и наличие не проверялись.';
 const current = path.resolve(__dirname, '..');
 const owner = '9983fe8e-9a69-4ed5-b8ec-f8e056c2f280';
 const LABELS = {clothing:'Одежда',bags:'Сумки',shoes:'Обувь',jewelry:'Украшения',accessories:'Аксессуары'};
@@ -42,6 +45,24 @@ async function main(){
   fixtures.set('drafts/'+id, new Map([['manifest.json',raw],...keys.map((k,i) => [k+'.jpg',own[i]])]));
   drafts[category] = {id, manifest, title};
  });
+ for (const [i, key] of Object.keys(cases).entries()) {
+  const id = '2026-11-29-gcc-' + sha(key).slice(0,40);
+  // Optional synthetic GCC cover and three JPEGs for local visual evidence.
+  const own = [0,1,2,3].map(j => process.env.MODA_QA_MEDIA
+   ? fs.readFileSync(path.join(process.env.MODA_QA_MEDIA,key+'-'+j+'.jpg'))
+   : Buffer.concat([photos[(i+j)%photos.length], Buffer.from([i+6,j])]));
+  const keys = own.map(sha);
+  const manifest = feedCard(key, id, keys);
+  if (key === 'mixed') {
+   for (const i of [0,2]) {
+    manifest.items[i].price_source = {kind:'catalog', sha256:sha('fixture'), generated:1704067200, live:false};
+   }
+   manifest.text = manifest.text.replace('\n\n•', '\n\n'+notice+'\n\n•');
+  }
+  fixtures.set('drafts/'+id, new Map([['manifest.json',Buffer.from(JSON.stringify(manifest))],
+   ...keys.map((k,j) => [k+'.jpg',own[j]])]));
+  drafts[key] = {id, manifest, title:manifest.title};
+ }
  const publications = new Map(), sends = [];
  let attempts = 0;
  const json = (body, status=200) => new Response(JSON.stringify(body), {status});
@@ -97,8 +118,10 @@ async function main(){
   res.end(local ? fs.readFileSync(file) : key.startsWith('media/') ? art : Buffer.alloc(0));
  });
  await new Promise(r => server.listen(0,'127.0.0.1',r));
- const browser = await chromium.launch(process.env.PW_CHANNEL ? {channel:process.env.PW_CHANNEL} : {});
- const context = await browser.newContext({...devices['iPhone 13'],defaultBrowserType:undefined});
+ const engine = process.argv.includes('--webkit') ? webkit : chromium;
+ const browser = await engine.launch(engine===chromium && process.env.PW_CHANNEL ? {channel:process.env.PW_CHANNEL} : {});
+ const context = await browser.newContext(desktop ? {viewport:{width:1440,height:900}} :
+  {...devices['iPhone 13'],defaultBrowserType:undefined});
  const page = await context.newPage();
  page.setDefaultTimeout(18000);
  const errors = [], external = [];
@@ -150,6 +173,12 @@ async function main(){
   await page.locator('#detail.visible').waitFor();
   assert.equal(await page.locator('#detailTitle').textContent(), drafts[category].title);
  };
+ const capture = async key => {
+  if (!process.env.MODA_QA_DIR) return;
+  fs.mkdirSync(process.env.MODA_QA_DIR,{recursive:true});
+  await page.screenshot({path:path.join(process.env.MODA_QA_DIR,(desktop?'desktop-':'mobile-')+key+'.png'),
+   scale:'css',animations:'disabled'});
+ };
  const back = async () => {
   await page.locator('#back').click();
   await page.waitForFunction(() => !document.querySelector('#detail').classList.contains('visible'));
@@ -164,6 +193,8 @@ async function main(){
 
   // 1. Clothing: preview, explicit confirmation, photo album (no rights gate).
   await openCard('clothing');
+  await page.waitForFunction(()=>document.querySelector('#gallery img')?.naturalWidth>0);
+  await capture('legacy');
   assert.deepEqual(await page.locator('#actions button').allTextContents(), ['Редактировать','Отклонить','Опубликовать в Telegram']);
   await page.locator('#actions [data-private-action="publish"]').click();
   await dialog.locator('.ep-copy').waitFor();
@@ -231,6 +262,77 @@ async function main(){
   assert.match(await page.locator('#actions').textContent(), /можно повторить/);
   await back();
 
+  // New GCC cards use the same manual controls and server. Every send stays in memory.
+  assert.equal(sends.length, 3);
+  for (const [key,[category,,products,total]] of Object.entries(cases)) {
+   await openCard(key);
+   assert.equal(await page.locator('#detailType').textContent(),category==='watches'?'Часы':'Очки');
+   const text = await page.locator('#postText').textContent();
+   for (const [name,,,,price] of products) assert(text.includes(name) && text.includes(price), name);
+   assert(text.trimEnd().endsWith('Итого '+total),text);
+   assert.deepEqual(await page.locator('#postText a').evaluateAll(a=>a.map(x=>x.href)),
+    drafts[key].manifest.items.map(i=>i.url));
+   assert(await page.locator('#detail').evaluate(e=>e.scrollWidth<=e.clientWidth+1),'detail overflows');
+   for (let i=0;i<4;i++) {
+    if(i) await page.locator('#galleryNext').click();
+    await page.waitForFunction(i=>{
+     const gallery=document.querySelector('#gallery'), image=gallery.querySelectorAll('img')[i];
+     return image?.naturalWidth>0 && image.src.startsWith('blob:') &&
+      Math.abs(gallery.scrollLeft-i*gallery.clientWidth)<1 &&
+      document.querySelectorAll('#galleryDots .gallery-dot')[i]?.getAttribute('aria-current')==='true';
+    },i);
+    const image=page.locator('#gallery img').nth(i);
+    await image.evaluate(img=>img.decode());
+    const digest=await image.evaluate(async img=>{
+     const bytes=await (await fetch(img.src)).arrayBuffer();
+     return Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',bytes)),
+      b=>b.toString(16).padStart(2,'0')).join('');
+    });
+    const m=drafts[key].manifest;
+    assert.equal(digest,i===0?m.cover_sha256:m.items[i-1].photo_sha256);
+    if(!i) await capture(key+'-cover');
+   }
+   await page.locator('#postText b').last().evaluate(el=>el.scrollIntoView({block:'center'}));
+   await capture(key+'-prices');
+   const intact = root => root.locator('.moda-amount').evaluateAll(nodes =>
+    nodes.map(n => n.getClientRects().length === 1 && n.scrollWidth <= n.parentElement.clientWidth));
+   const expected = Array(key==='mixed'?5:4).fill(true);
+   assert.deepEqual(await intact(page.locator('#postText')),expected);
+   const before = sends.length;
+   await page.locator('#actions [data-private-action="edit"]').click();
+   await dialog.locator('.ep-copy').waitFor();
+   assert((await dialog.locator('.ep-copy').textContent()).includes('Итого '+total));
+   assert.deepEqual(await intact(dialog.locator('.ep-copy')),expected);
+   if(key==='mixed') {
+    assert.equal((await dialog.locator('.ep-copy').textContent()).split(notice).length,2);
+    assert(!(await dialog.locator('.mp-advice').inputValue()).includes('Цены по каталогу'));
+    await dialog.locator('.mp-title').fill('Сравниваем три оправы');
+    await dialog.locator('.mp-advice').fill('Выберите удобную форму и проверьте посадку.');
+    assert(await dialog.locator('.ep-confirm').isDisabled());
+    await dialog.locator('.mp-refresh').click();
+    await page.waitForFunction(()=>document.querySelector('.moda-publish-dialog .ep-copy')?.textContent.includes('Сравниваем три оправы'));
+    assert.equal((await dialog.locator('.ep-copy').textContent()).split(notice).length,2);
+    await dialog.locator('.ep-copy b').last().evaluate(el=>el.scrollIntoView({block:'center'}));
+    await capture('mixed-edit');
+   }
+   assert.equal(sends.length,before);
+   assert(await dialog.locator('.ep-confirm').isDisabled());
+   await dialog.locator('.mp-check').check();
+   await dialog.locator('.ep-confirm').click();
+   await page.waitForFunction(()=>/Опубликовано/.test(document.querySelector('.moda-publish-dialog .ep-message').textContent));
+   assert.equal(sends.length,before+1);
+   const album=sends.at(-1).media;
+   assert.equal(album.length,4);
+   assert(album[0].caption.endsWith('<b>Итого '+total+'</b>'));
+   if(key==='mixed') {
+    assert(album[0].caption.includes('Сравниваем три оправы'));
+    assert.equal(album[0].caption.split(notice).length,2);
+   }
+   await closeDialog();
+   await back();
+   console.log(JSON.stringify({engine:engine.name(),key,total,viewport:page.viewportSize(),photos:album.length}));
+  }
+
   // 5. The queue now holds accessories and the failed jewelry draft; history holds the rest.
   assert.equal(await page.locator('#modaCategories,#filters').count(),0);
   // Only private drafts remain in the active list.
@@ -241,10 +343,14 @@ async function main(){
   await page.locator('#published').click();
   await page.waitForFunction(() => document.querySelectorAll('#list .draft').length >= 3);
   const history = (await page.locator('#list .draft h3').allTextContents()).filter(t => ours.has(t));
-  assert.equal(history.length, 3, 'only decided private drafts are in history');
-  for (const category of ['clothing','bags','shoes']) assert(history.includes(drafts[category].title), category + ' in history');
+  assert.equal(history.length, 6, 'only decided private drafts are in history');
+  for (const category of ['clothing','bags','shoes',...Object.keys(cases)]) assert(history.includes(drafts[category].title), category + ' in history');
 
-  assert.equal(sends.length, 3);
+  await openCard('mixed');
+  assert((await page.locator('#postText').textContent()).includes('14 990 ₽ + 70,05 USD'));
+  assert.equal(await page.locator('#actions button').count(),0);
+  await capture('mixed-history');
+  assert.equal(sends.length, 6);
   assert.deepEqual(external, [], 'the browser never calls Telegram');
   assert.deepEqual(errors, []);
   console.log(JSON.stringify({result:'PASS', sends:sends.map(s => s.method),

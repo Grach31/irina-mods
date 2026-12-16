@@ -1,5 +1,9 @@
+import {selectVerifier} from "./select-access.mjs";
+import {selectRequest} from "./select.mjs";
+
 // My Space PWA: signed Telegram -> one-time pairing -> short-lived private browser session.
-// All database access is service-role server-side. Never expose raw health data or keys.
+// Select uses the verified caller's JWT. Other private handlers retain their existing server-side credentials.
+const MYSPACE_OWNER="9983fe8e-9a69-4ed5-b8ec-f8e056c2f280";
 const enc=new TextEncoder(),dec=new TextDecoder();
 const HDR={"Content-Type":"application/json","Access-Control-Allow-Origin":"https://grach31.github.io",
  "Access-Control-Allow-Methods":"POST,OPTIONS","Access-Control-Allow-Headers":"content-type",
@@ -62,6 +66,8 @@ async function botAuth(jwt:string){
  return crypto.subtle.verify("RSASSA-PKCS1-v1_5",key,b64(chunks[2]),enc.encode(chunks[0]+"."+chunks[1]));
 }
 Deno.serve(async request=>{
+ // A scoped Select request cannot create or inherit a general owner session.
+ if(new URL(request.url).searchParams.has("select"))return selectRequest(request,HDR,selectVerifier(request,Deno.env,MYSPACE_OWNER));
  if(request.method==="OPTIONS")return new Response(null,{status:204,headers:HDR});
  if(request.method!=="POST")return respond({error:"method_not_allowed"},405);
  try{
@@ -104,7 +110,7 @@ Deno.serve(async request=>{
    const auth=await fetch(url+"/auth/v1/user",{headers:{"apikey":key,"Authorization":"Bearer "+accessToken}});
    if(!auth.ok)return respond({error:"unauthorized"},401);
    const user=await auth.json();
-   if(user.id!=="9983fe8e-9a69-4ed5-b8ec-f8e056c2f280")return respond({error:"forbidden"},403);
+   if(user.id!==MYSPACE_OWNER)return respond({error:"forbidden"},403);
    const token=secret(32);
    await db("stambo_pwa_sessions","POST","",{token_hash:await hashed(token),telegram_user_id:880098519,expires_at:new Date(Date.now()+30*86400*1000).toISOString()});
    return respond({token,can_moderate:true});
@@ -169,7 +175,7 @@ Deno.serve(async request=>{
   if(!userId&&/^eyJ[A-Za-z0-9_-]+\\./.test(token)){
    const {url,key}=creds();
    const response=await fetch(url+"/auth/v1/user",{headers:{"apikey":key,"Authorization":"Bearer "+token}});
-   if(response.ok){const u=await response.json();if(u.id==="9983fe8e-9a69-4ed5-b8ec-f8e056c2f280")userId="880098519";}
+   if(response.ok){const u=await response.json();if(u.id===MYSPACE_OWNER)userId="880098519";}
   }
   if(!userId)return respond({error:"session_required"},401);
   if(action==="whoami"){const grants=await db("myspace_temporary_moderators","GET","?telegram_user_id=eq."+userId+"&select=expires_at&limit=1");return respond({ok:true,can_moderate:userId==="880098519"||!!(grants[0]&&Date.parse(grants[0].expires_at)>Date.now())});}

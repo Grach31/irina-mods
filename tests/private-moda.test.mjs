@@ -102,7 +102,7 @@ test('deadline covers an incomplete response body even when it does not honor ca
 });
 test('category manifests carry a validated category and title; earlier previews stay valid',async()=>{
  const p=await fixture(),s=fake(),m=p.cards[0].manifest;
- assert.deepEqual(Object.keys(MODA_CATEGORIES),['clothing','bags','shoes','jewelry','accessories']);
+ assert.deepEqual(Object.keys(MODA_CATEGORIES),['clothing','bags','shoes','jewelry','accessories','watches','eyewear']);
  validateManifest(m,m.id);
  for(const bad of [{category:'hats',title:'Шляпы'},{category:'bags'},{title:'Без категории'},{category:'bags',title:' Сумки'},
   {category:'bags',title:'x'.repeat(76)},{category:'bags',title:'Сумки\nв офисе'},{category:'bags',title:''},{category:'__proto__',title:'Сумки'}])

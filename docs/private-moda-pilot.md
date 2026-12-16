@@ -1,5 +1,23 @@
 # Private Moda pilot
 
+### Catalog prices in the final preview (2026-12-16)
+
+[GCC #133](https://github.com/Grach31/grach-control-center/pull/133) supplies an optional `price_source` on each private Moda item. The server checks the manifest revision and requires exactly `kind: "catalog"`, a lowercase 64-digit hexadecimal `sha256`, a positive integer `generated` in Unix seconds no later than server time, and `live: false`. One digest must have one generation time. The server checks the metadata supplied by GCC without downloading the catalog. There is no age cutoff.
+
+The server groups item numbers by UTC minute and inserts the dates and “Текущие цены и наличие не проверялись.” once, between the editable advice and the products. The paragraph counts toward the Telegram limit and is part of the exact HTML the owner confirms. A missing paragraph is rebuilt from the items. Conflicting dates or malformed sources block preview and publication. A stale editor can submit the original paragraph without duplicating it. Cards without catalog data keep their existing layout.
+
+For rollback, suspend publication of catalog cards before reverting this handler. Preserve all drafts and publication records. The previous handler can lose the warning after an edit.
+
+### GCC product feed compatibility (2026-12-16)
+
+Tested against [GCC #131 at bb0ed2a](https://github.com/Grach31/grach-control-center/tree/bb0ed2a462c43ba2b15c8ddae1e9867f9bff6d9a). Private v1 adds two category labels, `watches` (Часы) and `eyewear` (Очки). The original five categories still work. Earlier previews without both category and title remain view-only. A missing currency denotes RUB. An explicit currency must be RUB or USD and agree with the product URL. GCC currently assigns USD only to glasseslit.com and www.glasseslit.com. Price is a positive JSON number with at most two fractional digits, up to 10,000,000.
+
+The detail view displays the GCC caption. The server independently rebuilds each linked product line and totals from the three manifest items. It sums integer minor units by currency, prints RUB before USD and omits empty currencies. A mixed card can read **Итого 14 990 ₽ + 70,05 USD**. No exchange rate is involved. A mismatch prevents publication. Multiple paragraphs precede the fixed product block. Editing preserves the product facts, requires a new preview and keeps the existing revision, explicit confirmation and JPEG verification checks.
+
+Use Node and Playwright with isolated fixtures. Run `node --test tests/private-moda.test.mjs tests/private-moda-publish.test.mjs`, `node tests/moda-categories-browser.cjs`, `node tests/moda-publish-browser.cjs` and the latter again with `--desktop`. Add `--webkit` to exercise WebKit. Optional `MODA_QA_DIR` captures synthetic screens. Optional `MODA_QA_MEDIA` supplies synthetic JPEGs named watches-0.jpg through watches-3.jpg and corresponding usd and mixed sets. Index 0 is the cover. The USD-only case checks the reader's currency contract independently of GCC's store diversity requirement.
+
+No database migration, access change, publication switch or public catalog export is required. After separate approval, keep new GCC deliveries paused until both the reader and myspace-publish support this format. Roll back by stopping new deliveries and reverting both components to their previously approved versions. Preserve private objects and publication records. An older reader may reject a list containing new categories. Keep a compatible reader for already delivered cards and suspend their publication until both components match. Never retry an uncertain Telegram delivery without checking its status.
+
 Uses the existing My Space Supabase Auth owner account and the new private bucket `myspace-moda-drafts`. No new project, no new authentication, no public photo upload, no Telegram action. Additive test branch only, no production deploy. Storage object names: drafts/<date-gcc-id>/<sha256>.jpg and manifest.json (manifest written last). JPEG bytes verified on upload and read. Import uses existing owner session; no service-role key in browser. Existing public drafts unchanged; private preview rows are explicitly non-publishable, isolated from moderation actions. The private import package is not stored in Git. This is for controlled personal review and does not establish reuse/publication rights. Tests use mock storage; live owner-authenticated import and iPhone validation remain required before merging. Existing single-writer rule for production publishing remains in force.
 
 ### Duplicate display correction — 27 November 2026

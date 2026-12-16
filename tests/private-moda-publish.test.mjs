@@ -4,6 +4,8 @@ import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import {createHash} from 'node:crypto';
 import {handlePrivateModa, money, compose, validManifest} from '../supabase/functions/myspace-publish/private-moda.ts';
+import feeds from './moda-feed-fixtures.cjs';
+import {validateManifest} from '../miniapp/private-moda.mjs';
 import {visibleCaption} from '../supabase/functions/myspace-publish/core.ts';
 
 const sha = value => createHash('sha256').update(value).digest('hex');
@@ -308,7 +310,181 @@ test('reject removes the draft from the queue and blocks publication', async () 
   assert.equal((await h.call({action: 'private_moda_reject', revision: 'c'.repeat(64)})).error, 'draft_changed');
 });
 
-test('all five Moda categories preview and publish in the test transport', async () => {
+function feedDraft(key, mutate = () => {}) {
+  const d = draft();
+  const id = '2026-11-29-gcc-' + sha(key).slice(0, 48);
+  const manifest = feeds.feedCard(key, id, [...d.photos.keys()]);
+  mutate(manifest);
+  const raw = JSON.stringify(manifest);
+  return {...d, id, manifest, raw, revision: sha(raw)};
+}
+
+const catalogWarning = 'Текущие цены и наличие не проверялись.';
+const catalogNotice = 'Цены по каталогу (№ 1, 3 — 01.01.2024 00:00 UTC · № 2 — 20.05.2025 12:04 UTC). ' + catalogWarning;
+const replacement = 'Сравните посадку оправы и длину дужек перед выбором.';
+
+function catalogDraft(mutate = () => {}) {
+  return feedDraft('mixed', m => {
+    m.items.forEach((item, index) => {
+      item.price_source = {kind:'catalog', sha256:sha(index === 1 ? 'second' : 'first'),
+        generated:index === 1 ? 1747742640 : 1704067200, live:false};
+    });
+    m.text = m.text.replace('\n\n•', '\n\n' + catalogNotice + '\n\n•');
+    mutate(m);
+  });
+}
+
+for (const mode of ['photos', 'text_only']) {
+  test('catalog dates survive owner edits and exact confirmation in ' + mode, async () => {
+    const d = catalogDraft(), h = harness(d);
+    const original = await h.preview({mode});
+    assert.equal(original.html, d.manifest.text);
+    const renamed = await h.preview({mode, title:'Оправа для офиса'});
+    assert.equal(renamed.html, original.html.replace(original.title, renamed.title));
+    const edited = await h.preview({mode, advice:replacement});
+    assert.equal(edited.html.split(catalogNotice).length, 2);
+    assert.equal(edited.html.split(catalogWarning).length, 2);
+    assert.equal(edited.advice, replacement);
+    assert(!original.advice.includes(catalogWarning));
+    assert.equal(edited.html.slice(edited.html.indexOf('•')), original.html.slice(original.html.indexOf('•')));
+    assert(edited.html.endsWith('<b>Итого 14 990 ₽ + 70,05 USD</b>'));
+    const request = {action:'private_moda_publish', mode, title:edited.title, advice:edited.advice};
+    assert.equal((await h.call({...request, confirm:original.confirm})).error, 'editorial_changed');
+    assert.equal(h.state.claims, 0);
+    assert.equal((await h.call({...request, confirm:edited.confirm})).http, 200);
+    const form = h.state.sends[0].form;
+    assert.equal(mode === 'photos' ? JSON.parse(form.get('media'))[0].caption : form.get('text'), edited.html);
+    assert.equal((await h.call({...request, confirm:edited.confirm})).error, 'already_published');
+    assert.equal(h.state.sends.length, 1);
+  });
+}
+
+test('only the verified source determines the notice, including after deliberate deletion', async () => {
+  const d = catalogDraft(), h = harness(d);
+  const p = await h.preview();
+  const oldAdvice = p.advice + '\n\n' + catalogNotice;
+  for (const advice of [oldAdvice, oldAdvice.replace(catalogNotice, ''), oldAdvice.replace(catalogWarning, ''),
+    oldAdvice + '\n\n' + catalogNotice, p.advice + '\n\n' + catalogWarning]) {
+    const edited = await h.preview({advice, price_source:null, notice:''});
+    assert.equal(edited.html, p.html);
+    assert.equal(edited.confirm, p.confirm);
+  }
+  const missing = catalogDraft(m => { m.text = m.text.replace(catalogNotice + '\n\n', ''); });
+  assert.equal((await harness(missing).preview()).html, p.html);
+  const duplicate = catalogDraft(m => { m.text = m.text.replace(catalogNotice, catalogNotice + '\n\n' + catalogNotice); });
+  assert.equal((await harness(duplicate).preview()).html, p.html);
+  assert.equal((await h.preview({advice:oldAdvice.replace('2024', '2022')})).error, 'editorial_text_invalid');
+  assert.equal((await h.preview({title:catalogWarning})).error, 'editorial_text_invalid');
+});
+
+test('only catalog positions appear, grouped by UTC minute with no age limit', async () => {
+  const d = catalogDraft(m => {
+    delete m.items[1].price_source;
+    m.items[2].price_source = {...m.items[0].price_source, generated:1704067259, sha256:sha('another')};
+    m.text = m.text.replace(catalogNotice + '\n\n', '');
+  });
+  const p = await harness(d).preview();
+  assert(p.html.includes('Цены по каталогу (№ 1, 3 — 01.01.2024 00:00 UTC). ' + catalogWarning));
+  const legacy = feedDraft('mixed');
+  assert.equal((await harness(legacy).preview()).html, legacy.manifest.text);
+});
+
+test('short original GCC advice still confirms, new short advice remains invalid', async () => {
+  const d = catalogDraft(m => {
+    m.text = m.text.slice(0, m.text.indexOf('\n\n')) + '\n\nФорма &amp; фактура.\n\n' + m.text.slice(m.text.indexOf(catalogNotice));
+  });
+  const h = harness(d);
+  assert.equal((await h.preview({advice:'Иной текст.'})).error, 'editorial_text_invalid');
+  assert.equal((await h.publish({mode:'text_only'})).http, 200);
+  assert.equal(h.state.sends[0].form.get('text'), d.manifest.text);
+});
+
+test('malformed or contradictory provenance blocks preview and publication before claim', async () => {
+  const source = catalogDraft().manifest.items[1].price_source;
+  const invalid = [null, [], 'catalog', {}, ...[
+    {kind:'web'}, {live:true}, {live:0}, {live:'false'}, {live:undefined}, {verified:true},
+    {sha256:'a'.repeat(63)}, {sha256:'A'.repeat(64)}, {sha256:'z'.repeat(64)}, {sha256:[source.sha256]},
+    {generated:'1704067200'}, {generated:0}, {generated:-1}, {generated:1.5}, {generated:1704067200000},
+    {generated:Math.floor(Date.now()/1000)+3600}, {sha256:sha('first')},
+  ].map(change => ({...source,...change}))];
+  for (const value of invalid) {
+    const d = catalogDraft(m => { m.items[1].price_source = value; });
+    assert.throws(() => validManifest(d.id, d.raw), {code:'draft_held_or_invalid'});
+    await refused(d);
+  }
+  await refused(catalogDraft(m => { m.text = m.text.replace('01.01.2024', '02.01.2024'); }));
+  await refused(catalogDraft(m => { m.items.forEach(item => delete item.price_source); }));
+  async function refused(d) {
+    const h = harness(d);
+    assert.equal((await h.preview()).error, 'draft_held_or_invalid');
+    const r = await h.call({action:'private_moda_publish', mode:'photos', confirm:sha('fake')});
+    assert.equal(r.error, 'draft_held_or_invalid');
+    assert.equal(h.state.claims + h.state.sends.length, 0);
+  }
+});
+
+test('the notice counts toward the photo caption limit and is never truncated', async () => {
+  const h = harness(catalogDraft());
+  const p = await h.preview({advice:replacement});
+  const advice = 'я'.repeat(1024 - p.length + replacement.length);
+  const over = await h.preview({advice:advice+'я'});
+  assert.equal(over.length, 1025);
+  assert.equal(over.too_long, true);
+  assert.equal((await h.publish({advice:over.advice, mode:'photos'})).error, 'caption_too_long');
+  assert.equal(h.state.claims + h.state.sends.length, 0);
+  const text = await h.preview({advice:over.advice, mode:'text_only'});
+  assert.equal(text.limit, 4096);
+  assert.equal(text.too_long, false);
+  assert.equal(text.html, over.html);
+  const at = await h.preview({advice});
+  assert.equal(at.length, 1024);
+  assert.equal(at.too_long, false);
+  assert(at.html.includes(catalogNotice));
+  assert.equal((await h.publish({advice})).http, 200);
+  assert.equal(JSON.parse(h.state.sends[0].form.get('media'))[0].caption, at.html);
+});
+
+for (const key of Object.keys(feeds.cases)) {
+  test('GCC v1 ' + key + ' preserves item prices, paragraphs and native totals through confirmation', async () => {
+    const d = feedDraft(key);
+    assert.deepEqual(validateManifest(d.manifest,d.id), [...d.photos.keys()]);
+    const h = harness(d), p = await h.preview();
+    assert.equal(p.http, 200);
+    assert.equal(p.html, d.manifest.text);
+    assert.equal(h.state.sends.length, 0);
+    const sent = await h.publish();
+    assert.equal(sent.http, 200);
+    const media = JSON.parse(h.state.sends[0].form.get('media'));
+    assert.equal(media.length, 4);
+    assert.equal(media[0].caption, p.html);
+    const t = harness(d);
+    const edited = {title:'Новая подборка', advice:'Проверьте форму и посадку перед покупкой.', mode:'text_only'};
+    assert.equal((await t.publish(edited)).http, 200);
+    const message = t.state.sends[0].form.get('text');
+    assert.ok(message.includes(edited.advice));
+    assert.equal(message.slice(message.indexOf('•')), d.manifest.text.slice(d.manifest.text.indexOf('•')));
+  });
+}
+
+test('invalid currencies, imprecise prices and changed payment facts cannot reach Telegram', async () => {
+  for (const change of [{currency:'EUR'}, {currency:null}, {currency:undefined}, {currency:'RUB'},
+                         {price:0.001}, {url:'https://glasseslit.com.invalid/1'}]) {
+    const d = feedDraft('mixed', m => Object.assign(m.items[0],change));
+    assert.throws(() => validateManifest(d.manifest,d.id));
+    assert.throws(() => validManifest(d.id,d.raw));
+    const h = harness(d);
+    assert.equal((await h.preview()).error, 'draft_held_or_invalid');
+    assert.equal(h.state.claims, 0);
+  }
+  for (const [before, after] of [['49,95 USD','49,95 ₽'], ['14 990 ₽ + 70,05 USD','15 060,05 ₽'],
+                                  ['70,05 USD','70,04 USD']]) {
+    const h = harness(feedDraft('mixed', m => {m.text = m.text.replace(before,after);}));
+    assert.equal((await h.preview()).error, 'draft_held_or_invalid');
+    assert.equal(h.state.sends.length, 0);
+  }
+});
+
+test('all five historical Moda categories preview and publish in the test transport', async () => {
   for (const category of ['clothing', 'bags', 'shoes', 'jewelry', 'accessories']) {
     const d = draft({category});
     const h = harness(d);

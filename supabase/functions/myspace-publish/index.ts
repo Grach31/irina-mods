@@ -3,6 +3,8 @@ import {editorialFiles,handleEditorial,isPrivateFashionId} from './editorial.ts'
 import {ownerPrivateFashion} from './private-fashion-publish.ts';
 import {loadPrivateHistory} from './private-history-publish.ts';
 import {handlePrivateModa,PRIVATE_MODA_ACTIONS} from './private-moda.ts';
+import {selectVerifier} from '../myspace-pwa/select-access.mjs';
+import {handleSelect,owner as selectOwner} from './select-publish.mjs';
 const enc=new TextEncoder();
 const b64=(v:string)=>Uint8Array.from(atob(v.replace(/-/g,"+").replace(/_/g,"/").padEnd(Math.ceil(v.length/4)*4,"=")),x=>x.charCodeAt(0));
 async function githubAuth(jwt:string){
@@ -17,7 +19,7 @@ async function githubAuth(jwt:string){
  const key=await crypto.subtle.importKey("jwk",jwk,{name:"RSASSA-PKCS1-v1_5",hash:"SHA-256"},false,["verify"]);
  return crypto.subtle.verify("RSASSA-PKCS1-v1_5",key,b64(parts[2]),enc.encode(parts[0]+"."+parts[1]));
 }
-const H={"Content-Type":"application/json","Access-Control-Allow-Origin":"https://grach31.github.io","Access-Control-Allow-Methods":"POST,OPTIONS","Access-Control-Allow-Headers":"content-type","Cache-Control":"no-store"};
+const H={"Content-Type":"application/json","Access-Control-Allow-Origin":"https://grach31.github.io","Access-Control-Allow-Methods":"POST,OPTIONS","Access-Control-Allow-Headers":"content-type,authorization","Cache-Control":"no-store"};
 const respond=(obj:unknown,status=200)=>new Response(JSON.stringify(obj),{status,headers:H});
 const hex=(bytes:Uint8Array)=>[...bytes].map(b=>b.toString(16).padStart(2,"0")).join("");
 async function hash(v:string){return hex(new Uint8Array(await crypto.subtle.digest("SHA-256",new TextEncoder().encode(v))))}
@@ -69,6 +71,16 @@ Deno.serve(async req=>{
  return saved.ok?respond({ok:true,configured:true}):respond({error:'credential_store_failed'},502);
  }
  const moderatorId=await moderator(String(b.session||''));if(!moderatorId)return respond({error:'unauthorized'},403);
+ if(action==='select_preview'||action==='select_publish'){
+  const verify=selectVerifier(req,Deno.env,selectOwner);
+  if(!verify||moderatorId!=='880098519')return respond({error:'unauthorized'},403);
+  const token=(req.headers.get('authorization')||'').slice(7);
+  const context={...editorialContext,verify:()=>verify(token),
+    approval:(digest:string)=>JSON.parse(Deno.env.get('MYSPACE_SELECT_TEXT_APPROVALS')||'{}')[digest],
+    telegram:(url:string,init:RequestInit)=>fetch(url,init)};
+  const result=await handleSelect(b,context,moderatorId);
+  return respond(result.body,result.status);
+ }
  if(['editorial_preview','editorial_publish','editorial_list','editorial_status'].includes(action)){
   const privateEdition=isPrivateFashionId(String(b.space||''),id);
   const includePrivate=moderatorId==='880098519';

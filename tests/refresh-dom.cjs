@@ -23,7 +23,7 @@ const fs=require('node:fs'),path=require('node:path'),assert=require('node:asser
   return {ok:true,status:200,json:async()=>data};
  };
  window.supabase={createClient:window.__createClient};window.localStorage.setItem('myspace.auth.v1','fixture');
- inline=inline.replace("import('./private-moda.mjs?v=20261129-publish')","Promise.resolve({createPrivateReader:()=>({load:async()=>[],close:()=>{}})})");
+ inline=inline.replace("import('./private-moda.mjs?v=20261216-currencies')","Promise.resolve({createPrivateReader:()=>({load:async()=>[],close:()=>{}})})");
  inline=inline.replace("import('./private-fashion.mjs?v=20261214-publication')","Promise.resolve({createPrivateFashionReader:()=>({load:async()=>[],report:()=>({listed:0,loaded:0,unreadable:0,invalid:0}),owns:()=>false,close:()=>{}})})");
  window.eval(fs.readFileSync(path.join(root,'miniapp/network.js'),'utf8'));
  for(const name of ['notifications.js','gestures.js','editorial-publish.js'])window.eval(fs.readFileSync(path.join(root,'miniapp',name),'utf8'));window.eval(inline);

@@ -116,7 +116,7 @@ export async function handleEditorial(b:any,c:Context){
  if(privateHistory&&!c.privateHistory)return result({error:'unauthorized'},403);
  const publicHistoryOnly=c.includePrivate?'':'&plan->0->>private_history=is.null';
  if(b.action==='editorial_list'){
-  const scope=c.includePrivate?'':'&or=(space.neq.fashion,source_id.not.like.fd-*)'+publicHistoryOnly;
+  const scope=c.includePrivate?'':'&space=neq.select&or=(space.neq.fashion,source_id.not.like.fd-*)'+publicHistoryOnly;
   return result({items:await c.db('myspace_editorial_publications?select=space,source_id,status,message_ids,error_code,next_part&limit=1000'+scope)});
  }
  if(!Object.hasOwn(editorialFiles,space)||!(/^[a-zA-Z0-9_.-]{1,200}$/.test(id)))return result({error:'invalid_id'},400);

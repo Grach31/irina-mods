@@ -76,8 +76,8 @@ function savedEdit(d) {
 }
 
 export class PrivateModaPublisher {
-  constructor({api, session, onDecision}) {
-    Object.assign(this, {api, session, onDecision});
+  constructor({api, session, onDecision, groupPrices}) {
+    Object.assign(this, {api, session, onDecision, groupPrices});
     this.busy = false; this.publishing = false; this.data = null; this.draft = null; this.request = 0;
     this.dialog = el('dialog', {className: 'editorial-publish-dialog moda-publish-dialog'});
     this.dialog.setAttribute('aria-label', 'Публикация подборки в Telegram');
@@ -158,6 +158,7 @@ export class PrivateModaPublisher {
     this.preview_.replaceChildren();
     const copy = el('div', {className: 'ep-copy'});
     safeHtml(d.html, copy);
+    this.groupPrices?.(copy);
     this.preview_.append(copy);
     this.counter.textContent = d.length + ' из ' + d.limit + ' знаков' + (d.too_long ? ' · слишком длинно' : '');
     if (d.mode === 'photos') {

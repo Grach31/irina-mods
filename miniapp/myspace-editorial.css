@@ -50,7 +50,7 @@ button:focus-visible, a:focus-visible, input:focus-visible {
   stroke-linejoin: round;
 }
 
-/* Compact launcher: five equal rows, safe-area aware; scroll only for small
+/* Compact launcher: equal rows for visible cards, safe-area aware; scroll only for small
    viewports or increased text size. Keep section content independently scrollable. */
 #hub {
   position: fixed;
@@ -99,6 +99,7 @@ button:focus-visible, a:focus-visible, input:focus-visible {
   display: grid;
   grid-template-columns: minmax(0, 1fr);
   grid-template-rows: repeat(5, minmax(min-content, 1fr));
+  grid-auto-rows: minmax(min-content, 1fr);
   flex: 1 0 auto;
   gap: 8px;
   width: 100%;
@@ -122,6 +123,10 @@ button:focus-visible, a:focus-visible, input:focus-visible {
   background: var(--ms-cover);
   color: var(--ms-text);
   text-align: left;
+}
+@media (max-height: 625px) {
+  #hub .hub-cards:has(#openSelect:not(.hidden)) .hub-card { min-height: 72px; }
+  #hub .hub-cards:has(#openSelect:not(.hidden)) .hub-card-body { padding-block: 4px; }
 }
 #hub .hub-card-body {
   position: relative;
