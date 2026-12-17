@@ -301,17 +301,19 @@ async function main(){
    const before = sends.length;
    await page.locator('#actions [data-private-action="edit"]').click();
    await dialog.locator('.ep-copy').waitFor();
-   assert((await dialog.locator('.ep-copy').textContent()).includes('Итого '+total));
-   assert.deepEqual(await intact(dialog.locator('.ep-copy')),expected);
+   const preview = await dialog.locator('.ep-copy').textContent();
+   assert(key==='mixed' ? !preview.includes('Итого') : preview.includes('Итого: '+total));
+   assert.deepEqual(await dialog.locator('.ep-copy a').allTextContents(),products.map(([name])=>name));
+   assert.deepEqual(await intact(dialog.locator('.ep-copy')),Array(key==='mixed'?3:4).fill(true));
    if(key==='mixed') {
-    assert.equal((await dialog.locator('.ep-copy').textContent()).split(notice).length,2);
+    assert.equal((await dialog.locator('.ep-copy').textContent()).split(notice).length,1);
     assert(!(await dialog.locator('.mp-advice').inputValue()).includes('Цены по каталогу'));
     await dialog.locator('.mp-title').fill('Сравниваем три оправы');
     await dialog.locator('.mp-advice').fill('Выберите удобную форму и проверьте посадку.');
     assert(await dialog.locator('.ep-confirm').isDisabled());
     await dialog.locator('.mp-refresh').click();
     await page.waitForFunction(()=>document.querySelector('.moda-publish-dialog .ep-copy')?.textContent.includes('Сравниваем три оправы'));
-    assert.equal((await dialog.locator('.ep-copy').textContent()).split(notice).length,2);
+    assert.equal((await dialog.locator('.ep-copy').textContent()).split(notice).length,1);
     await dialog.locator('.ep-copy b').last().evaluate(el=>el.scrollIntoView({block:'center'}));
     await capture('mixed-edit');
    }
@@ -323,10 +325,10 @@ async function main(){
    assert.equal(sends.length,before+1);
    const album=sends.at(-1).media;
    assert.equal(album.length,4);
-   assert(album[0].caption.endsWith('<b>Итого '+total+'</b>'));
+   assert(key==='mixed' ? !album[0].caption.includes('Итого') : album[0].caption.endsWith('<b>Итого: '+total+'</b>'));
    if(key==='mixed') {
     assert(album[0].caption.includes('Сравниваем три оправы'));
-    assert.equal(album[0].caption.split(notice).length,2);
+    assert.equal(album[0].caption.split(notice).length,1);
    }
    await closeDialog();
    await back();

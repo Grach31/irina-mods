@@ -1,9 +1,10 @@
 import {test} from 'node:test';import assert from 'node:assert/strict';import vm from 'node:vm';import fs from 'node:fs';import {stripTypeScriptTypes} from 'node:module';import {createHash,webcrypto} from 'node:crypto';
+import {money, productText, productLines, attachPhotos, escape} from '../supabase/functions/myspace-publish/telegram-photos.mjs';
 import {visibleCaption,validateCaption,downloadPublicationPhotos,telegramRejection} from '../supabase/functions/myspace-publish/core.ts';
 const root=new URL('../',import.meta.url),file=new URL('supabase/functions/myspace-publish/',root);
 const core=stripTypeScriptTypes(fs.readFileSync(new URL('core.ts',file),'utf8')).replace(/export /g,'');
-const index=stripTypeScriptTypes(fs.readFileSync(new URL('index.ts',file),'utf8')).replace(/^import .*\n/gm,'');
-const privateModa=stripTypeScriptTypes(fs.readFileSync(new URL('private-moda.ts',file),'utf8')).replace(/^import .*\n/gm,'').replace(/export /g,'');
+const index=stripTypeScriptTypes(fs.readFileSync(new URL('index.ts',file),'utf8')).replace(/^import .*\r?\n/gm,'');
+const privateModa=stripTypeScriptTypes(fs.readFileSync(new URL('private-moda.ts',file),'utf8')).replace(/^import .*\r?\n/gm,'').replace(/export /g,'');
 const actual=JSON.parse(fs.readFileSync(new URL('drafts/2026-11-14-mix-knit-and-satin.json',root),'utf8'));
 test('HTML link markup does not count toward the Telegram caption limit',()=>{assert(actual.text.length>1024);assert(visibleCaption(actual.text).length<1024);assert.doesNotThrow(()=>validateCaption(actual.text));assert.throws(()=>validateCaption('a'.repeat(1025)));assert.throws(()=>validateCaption('<b>unclosed'))});
 function fixture({mode='ok',ready=true}={}){
@@ -22,7 +23,7 @@ function fixture({mode='ok',ready=true}={}){
  if(url.includes('api.telegram.org/')){sends++;uploads.push(opts.body);if(mode==='network_failure')throw Error('connection lost');if(mode==='rejected')return response({ok:false,error_code:403},403);if(mode==='photo_rejected')return response({ok:false,error_code:400,description:'Bad Request: PHOTO_INVALID_DIMENSIONS'},400);return response({ok:true,result:[{message_id:1},{message_id:2},{message_id:3}]})}
  throw Error('Unmocked URL: '+url);
  };
- vm.runInNewContext(core+'\n'+privateModa+'\n'+index,{Deno:{env:{get:n=>({SUPABASE_URL:'https://db.test',SUPABASE_SERVICE_ROLE_KEY:'mock-key',MYSPACE_TELEGRAM_BOT_TOKEN:'mock-token',MYSPACE_TELEGRAM_CHANNEL_ID:'mock-channel'})[n]},serve:fn=>handler=fn},fetch,Response,Request,TextEncoder,TextDecoder,crypto:webcrypto,atob,URL,Date,Uint8Array,FormData,Blob,AbortSignal,setTimeout,console});
+ vm.runInNewContext(core+'\n'+privateModa+'\n'+index,{money,productText,productLines,attachPhotos,escape,Deno:{env:{get:n=>({SUPABASE_URL:'https://db.test',SUPABASE_SERVICE_ROLE_KEY:'mock-key',MYSPACE_TELEGRAM_BOT_TOKEN:'mock-token',MYSPACE_TELEGRAM_CHANNEL_ID:'mock-channel'})[n]},serve:fn=>handler=fn},fetch,Response,Request,TextEncoder,TextDecoder,crypto:webcrypto,atob,URL,Date,Uint8Array,FormData,Blob,AbortSignal,setTimeout,console});
  return {call:async(action='publish',rev=revision)=>{const r=await handler(new Request('https://function.test',{method:'POST',body:JSON.stringify({action,id:actual.id,session:'a'.repeat(64),revision:rev,notes:'Another requested correction'})}));return {status:r.status,data:await r.json()}},get:()=>({state,sends,finishAttempts,requests,uploads})};
 }
 test('current long HTML caption publishes successfully in isolated transport',async()=>{const f=fixture();assert.equal((await f.call()).status,200);assert.equal(f.get().sends,1)});

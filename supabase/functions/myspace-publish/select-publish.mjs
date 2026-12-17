@@ -107,7 +107,8 @@ async function prepare(b,c,collect){
     need(m.recipient===recipient && m.publication_allowed===false && m.index===index && m.request_id===b.id &&
       hex(m.source_sha256) && hex(m.request_sha256) && f.url===m.url && clean(m.url) &&
       url.protocol==='https:' && !url.username && !url.password && !url.hash && !url.port &&
-      !/(^|\.)lamoda\.ru\.?$/i.test(url.hostname) &&
+      (!/(^|\.)lamoda\.ru\.?$/i.test(url.hostname) ||
+        permanent && m.official?.shop==='lamoda.ru') &&
       currentCard(grant,m) && Number.isSafeInteger(m.observed) && (permanent || m.observed<m.expires) && clean(f.name));
     if(permanent){
       officialProduct(grant,m);

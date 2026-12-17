@@ -11,7 +11,7 @@ const profile=hash('["select-profile","myspace"]');
 const fingerprint=hash('review');
 const signed={review:fingerprint,photos:true,publication:true,expires:null};
 
-function setup(count=1,change=()=>{}){
+function setup(count=1,change=()=>{},cover=false){
   const cards=[], posts=[], checkpoints=[];
   const id='a'.repeat(32);
   const grant={subject:'myspace',account:owner,owner:true,offline:false,permanent:true,expires:null,
@@ -36,6 +36,11 @@ function setup(count=1,change=()=>{}){
     cards.push(card);
   }
   if(cards.length>1)cards[0].members=cards.slice(1).map(m=>({index:m.index,url:m.url,fingerprint:hash(JSON.stringify(m))}));
+  if(cover){
+    const jpeg=Buffer.concat([Buffer.from([255,216,255]),Buffer.alloc(120,201),Buffer.from([255,217])]);
+    cards[0].cover={width:1080,height:1350,bytes:jpeg.length,jpeg:jpeg.toString('base64'),
+      jpeg_sha256:hash(jpeg),sources:cards.map(m=>m.photos[0].jpeg_sha256)};
+  }
   const cmd={id,index:0,revision:1,fingerprint:hash(JSON.stringify(cards[0]))};
   const ctx={hash,verify:async()=>grant,db:async()=>[],posts,checkpoints,probes:[],pause:async()=>{},
     approval:()=>assert.fail('manual approvals forbidden'),
@@ -200,4 +205,81 @@ test('only explicit shared mode can read the original historical expiry, with cu
   for(const bad of [{permanent:false},{owner:false},{account:'different'},{offline:true},{until:now+60}]){
     assert.ok(!permanentAccount({...grant,...bad}));
   }
+});
+
+test('one product line per exact URL, ordered media and a single caption or trailing message',async()=>{
+  for(const n of [1,2,3,4,5,6,7,10,11,20]){
+    const collage=n>=2 && n<=6;
+    const {cards,ctx,send}=setup(3*n,(m,i)=>{
+      const u=m.url+'?a=1&variant='+i;
+      m.facts.name='Платье & <лён> «'+i+'»';
+      m.url=m.facts.url=u;
+      for(const p of m.photos){
+        p.owner=u;
+        p.frame=hash(JSON.stringify([u,null,p.source]));
+      }
+    },collage);
+    const {body,status}=await send();
+    assert.equal(status,200);
+    assert.deepEqual(body.photos,[...(collage?[cards[0].cover.jpeg_sha256]:[]),
+      ...cards.map(m=>m.photos[0].jpeg_sha256)]);
+    assert.equal(body.format,'HTML');
+    assert.equal(body.text.match(/<a href=/g).length,n);
+    assert.ok(body.text.includes('Платье &amp; &lt;лён&gt;'));
+    assert.ok(body.text.includes('?a=1&amp;variant=0'));
+    assert.ok(!body.text.includes('не проверялись'));
+    assert.equal(body.text.match(/<b>Итого:/g).length,1);
+    assert.equal((await send(body)).status,200);
+    const plan=ctx.claim.p_parts;
+    assert.deepEqual(plan.map(p=>p.count),n>10?[10,n-10,0]:[n+Number(collage)]);
+    const copy=[];
+    for(const {body:b} of ctx.posts){
+      if(typeof b==='string'){
+        const data=JSON.parse(b);
+        assert.equal(data.parse_mode,'HTML');
+        copy.push(data.text);
+      }else if(b.has('media')){
+        const album=JSON.parse(b.get('media'));
+        assert.ok(album.length>=2 && album.length<=10);
+        for(const row of album)if(row.caption){
+          assert.equal(row.parse_mode,'HTML');
+          copy.push(row.caption);
+        }
+      }else if(b.has('caption'))copy.push(b.get('caption'));
+    }
+    assert.deepEqual(copy,[body.text]);
+    assert.equal(ctx.checkpoints.length,plan.length);
+  }
+});
+
+test('missing prices, mixed currencies, long paragraphs and link boundaries',async()=>{
+  const {productText,productParts}=await import('../supabase/functions/myspace-publish/telegram-photos.mjs');
+  const {visibleCaption}=await import('../supabase/functions/myspace-publish/core.ts');
+  const item={url:'https://example.org/a?c=1&d=3',name:'A < B',shop:'X & Y',price:1200};
+  for(const other of [{price:null},{price:'unknown'},{currency:'USD'}]){
+    const text=productText('A&B','Текст',[item,{...item,...other}]);
+    assert(!text.includes('Итого') && !text.includes('NaN'));
+  }
+  const text=productText('A&B','🧥'.repeat(2400),Array(20).fill(item));
+  const parts=productParts(text,Array(11).fill({}));
+  assert.deepEqual(parts.slice(0,2).map(p=>p.kind),['album','photo']);
+  assert(parts.slice(2).every(p=>p.kind==='text' && visibleCaption(p.text).length<=4096 &&
+    !p.text.includes('\uFFFD') && (p.text.match(/<a /g)||[]).length===(p.text.match(/<\/a>/g)||[]).length));
+  const copy=parts.map(p=>p.text).join('');
+  assert.equal(copy.match(/<a /g).length,20);
+  assert.equal(copy.match(/🧥/gu).length,2400);
+});
+
+test('a second album timeout preserves confirmed part zero and never resends it',async()=>{
+  const {send,ctx}=setup(60);
+  const post=ctx.telegram;
+  ctx.telegram=(...args)=>{if(ctx.posts.length===1)ctx.lost=true;return post(...args);};
+  const {body}=await send();
+  assert.equal((await send(body)).status,503);
+  assert.equal(ctx.checkpoints.length,1);
+  assert.equal(ctx.checkpoints[0].p_part,0);
+  assert.equal(ctx.checkpoints[0].p_ids.length,10);
+  assert.equal(ctx.failure,'uncertain');
+  assert.equal((await send(body)).status,409);
+  assert.equal(ctx.posts.length,2);
 });

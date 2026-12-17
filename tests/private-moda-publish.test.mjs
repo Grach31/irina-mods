@@ -517,3 +517,18 @@ test('money matches the Control Center price format', () => {
   assert.equal(money(3900), '3 900 ₽');
   assert.equal(money(1234567.5), '1 234 567,50 ₽');
 });
+
+test('a lost long text response after the album preserves ids and blocks replay',async()=>{
+  const h=harness(draft());
+  const post=h.ctx.telegram;
+  h.ctx.telegram=(url,init)=>{
+    if(url.endsWith('/sendMessage'))throw Error('timeout');
+    return post(url,init);
+  };
+  const advice='Подчеркните линию плеч. '.repeat(50).trim();
+  assert.equal((await h.publish({advice})).error,'delivery_unconfirmed');
+  assert.equal(h.state.status,'uncertain');
+  assert.equal(h.state.ids.length,4);
+  assert.equal((await h.publish({advice})).error,'delivery_unconfirmed');
+  assert.equal(h.state.sends.length,1);
+});

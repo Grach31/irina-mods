@@ -171,7 +171,7 @@ export class PrivateModaPublisher {
     this.preview_.append(copy);
     this.counter.textContent = d.length + ' из ' + d.limit + ' знаков' + (d.too_long ? ' · слишком длинно' : '');
     if (d.mode === 'photos') {
-      this.photos.textContent = 'Фото · ' + d.photo_count + (d.separate_text
+      this.photos.textContent = 'Будут отправлены ' + d.photo_count + ' фото' + (d.separate_text
         ? '. Текст придёт отдельным сообщением после альбома.' : '. Текст будет в подписи к альбому.');
     } else {
       this.photos.textContent = 'Выбрана публикация без фото.';
