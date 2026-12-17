@@ -1,5 +1,5 @@
 import {permanentAccount,currentCard} from '../myspace-pwa/select-access.mjs';
-import {attachPhotos} from './telegram-photos.mjs';
+import {attachPhotos,productParts,productText} from './telegram-photos.mjs';
 const target='@stamboi';
 export const owner='9983fe8e-9a69-4ed5-b8ec-f8e056c2f280';
 const hex=x=>typeof x==='string' && /^[a-f0-9]{64}$/.test(x);
@@ -44,31 +44,25 @@ async function verifiedPhotos(m,c,collect){
     need(bytes.length===p.bytes && bytes[0]===255 && bytes[1]===216 && bytes[2]===255 &&
       bytes.at(-2)===255 && bytes.at(-1)===217 && digest===p.jpeg_sha256);
     seen.add(digest);
-    frames.push({digest,...(collect?{bytes}:{})});
+    if(!frames.length)frames.push({digest,...(collect?{bytes}:{})});
   }
   return frames;
 }
 
-function telegramParts(text,frames){
-  const parts=[];
-  let remaining=frames.length && text.length<=1024 ? '' : text;
-  while(remaining){
-    let n=remaining.length;
-    if(n>4096){
-      n=remaining.lastIndexOf('\n',4096);
-      if(n<=0)n=remaining.lastIndexOf(' ',4096);
-      if(n<=0)n=/[\uD800-\uDBFF]/.test(remaining[4095])?4095:4096;
-    }
-    const chunk=remaining.slice(0,n).trim();
-    if(chunk)parts.push({kind:'text',text:chunk,frames:[]});
-    remaining=remaining.slice(n).trimStart();
-  }
-  for(let i=0;i<frames.length;i+=10){
-    const group=frames.slice(i,i+10);
-    parts.push({kind:group.length===1?'photo':'album',text:!i && !parts.length?text:'',frames:group});
-  }
-  need(parts.length>0 && parts.length<=64);
-  return parts;
+async function prependCover(products,frames,collect){
+  const cover=products[0].cover;
+  if(cover===undefined)return; // Older immutable groups have no GCC-generated cover.
+  need(products.length>=2 && products.length<=6 && frames.length===products.length &&
+    products.every(m=>m.official?.photos===true) && cover.width===1080 && cover.height===1350 &&
+    JSON.stringify(cover.sources)===JSON.stringify(frames.map(f=>f.digest)) &&
+    Number.isSafeInteger(cover.bytes) && cover.bytes>=100 && cover.bytes<=900000 &&
+    typeof cover.jpeg==='string' && cover.jpeg.length===4*Math.ceil(cover.bytes/3));
+  const bytes=Uint8Array.from(atob(cover.jpeg),ch=>ch.charCodeAt(0));
+  const digest=Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',bytes)),
+    n=>n.toString(16).padStart(2,'0')).join('');
+  need(bytes.length===cover.bytes && bytes[0]===255 && bytes[1]===216 && bytes[2]===255 &&
+    bytes.at(-2)===255 && bytes.at(-1)===217 && digest===cover.jpeg_sha256 && !cover.sources.includes(digest));
+  frames.unshift({digest,...(collect?{bytes}:{})});
 }
 
 async function deliver(part,c,token){
@@ -76,12 +70,12 @@ async function deliver(part,c,token){
   if(part.frames.length){
     const form=new FormData();
     form.set('chat_id',target);
-    method=attachPhotos(form,part.frames.map((p,i)=>({name:'photo'+i+'.jpg',bytes:p.bytes})),part.text);
+    method=attachPhotos(form,part.frames.map((p,i)=>({name:'photo'+i+'.jpg',bytes:p.bytes})),part.text,part.html);
     init={body:form};
   }else{
     method='sendMessage';
     init={headers:{'Content-Type':'application/json'},body:JSON.stringify({
-      chat_id:target,text:part.text,link_preview_options:{is_disabled:true}
+      chat_id:target,text:part.text,...(part.html?{parse_mode:'HTML'}:{}),link_preview_options:{is_disabled:true}
     })};
   }
   const response=await c.telegram('https://api.telegram.org/bot'+token+'/'+method,{
@@ -148,21 +142,25 @@ async function prepare(b,c,collect){
     }
     need(f.kind==='product' && /^[A-Z]{3}$/.test(f.currency) && /^\d+(\.\d+)?$/.test(f.price) &&
       Number(f.price)>0 && (f.currency!=='RUB'||f.price_rub===f.price));
+    if(permanent)need(clean(f.shop) && !/[\r\n]/.test(f.name+f.shop) &&
+      Number.isSafeInteger(Math.round(Number(f.price)*100)) && Math.round(Number(f.price)*100)/100===Number(f.price));
     const s=m.price_source;
     if(s)need(s.kind==='catalog'&&s.live===false&&s.sha256===m.source_sha256&&
         Number.isFinite(s.generated)&&s.generated>0&&s.generated<=m.observed);
+    if(permanent)return;
     const date=new Date((s?.generated??m.observed)*1000).toISOString().slice(0,16).replace('T',' ')+' UTC';
     return [f.name,f.price+' '+f.currency,(s?'По каталогу от ':'Проверено ')+date+
       (s?'. Текущая цена и наличие не проверялись.':''),m.url].join('\n');
   });
-  const text=[title,body,...pieces].join('\n\n');
+  if(permanent)await prependCover(all,frames,collect);
+  const text=permanent ? productText(title,body,all.map(m=>m.facts)) : [title,body,...pieces].join('\n\n');
   need(permanent || text.length<=4096);
-  const parts=telegramParts(text,frames);
+  const parts=permanent ? productParts(text,frames) : [{kind:'text',text,frames:[]}];
   if(permanent){
     const photos=frames.map(p=>p.digest);
     const digest=await c.hash(JSON.stringify([target,b.id,b.index,b.fingerprint,copy.revision,text,
       parts.map(p=>[p.kind,p.text,p.frames.map(f=>f.digest)])]));
-    return {preview:{text,digest,photos,parts:parts.length,channel:target},permanent,parts,products:all};
+    return {preview:{text,format:'HTML',digest,photos,parts:parts.length,channel:target},permanent,parts,products:all};
   }
   const digest=await c.hash(JSON.stringify([target,b.id,b.index,b.fingerprint,copy.revision,text]));
   return {preview:{text,digest,channel:target},permanent,parts};

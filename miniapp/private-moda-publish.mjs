@@ -171,10 +171,12 @@ export class PrivateModaPublisher {
     this.preview_.append(copy);
     this.counter.textContent = d.length + ' из ' + d.limit + ' знаков' + (d.too_long ? ' · слишком длинно' : '');
     if (d.mode === 'photos') {
-      this.photos.textContent = 'Будут отправлены ' + d.photo_count + ' фото: обложка и три товара, текст — подписью к первому фото.';
+      this.photos.textContent = 'Фото · ' + d.photo_count + (d.separate_text
+        ? '. Текст придёт отдельным сообщением после альбома.' : '. Текст будет в подписи к альбому.');
     } else {
       this.photos.textContent = 'Выбрана публикация без фото.';
     }
+    if(d.price_dates)this.photos.textContent += ' '+d.price_dates;
     const status = STATUS_TEXT[d.status];
     if (!d.publication_enabled) this.say(ERRORS.private_moda_publication_disabled);
     else if (['published', 'publishing', 'uncertain', 'rejected'].includes(d.status)) this.say(status + '.');

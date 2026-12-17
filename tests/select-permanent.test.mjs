@@ -125,8 +125,8 @@ test('official products publish the exact revision and only verified JPEG bytes 
     const {send,ctx,posts,checkpoints,cards}=setup(n);
     const {body,status}=await send();
     assert.equal(status,200);
-    assert.deepEqual(body.photos,cards.flatMap(m=>m.photos.map(p=>p.jpeg_sha256)));
-    assert.ok(body.text.includes('240 RUB') && body.text.includes('Я бы носила'));
+    assert.deepEqual(body.photos,cards.flatMap(m=>m.photos.slice(0,1).map(p=>p.jpeg_sha256)));
+    assert.ok(body.text.includes('240 ₽') && body.text.includes('Я бы носила'));
     assert.equal(posts.length,0);
     assert.ok(!JSON.stringify(body).includes('jpeg'));
     assert.equal((await send(body,{confirm:false})).status,403);
@@ -146,7 +146,8 @@ test('official products publish the exact revision and only verified JPEG bytes 
     }
     assert.deepEqual(actual,body.photos);
     if(n===1)assert.equal(posts[0].body.get('caption'),body.text);
-    if(n===3)assert.equal(JSON.parse(posts[0].body.get('media'))[0].caption,body.text);
+    if(n===3)assert.equal(posts[0].body.get('parse_mode'),'HTML');
+    if(n===60)assert.deepEqual(posts.map(p=>p.endpoint.split('/').pop()),['sendMediaGroup','sendMediaGroup','sendMessage']);
   }
 });
 

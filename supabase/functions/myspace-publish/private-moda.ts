@@ -4,7 +4,7 @@
 // there is no photo-rights gate: the cover and item photos are sent unless the owner
 // chooses the text-only version.
 import {TelegramRejected, telegramRejection, visibleCaption} from './core.ts';
-import {attachPhotos} from './telegram-photos.mjs';
+import {attachPhotos, escape, money, productLines, productText} from './telegram-photos.mjs';
 
 export const PRIVATE_MODA_ID = /^\d{4}-\d{2}-\d{2}-gcc-[a-f0-9]{16,64}$/;
 export const PRIVATE_MODA_ACTIONS = ['private_moda_preview', 'private_moda_publish', 'private_moda_reject'];
@@ -12,8 +12,7 @@ const CATEGORIES = new Set(['clothing', 'bags', 'shoes', 'jewelry', 'accessories
 const SHA = /^[a-f0-9]{64}$/;
 const CONTROL = /[\x00-\x08\x0b-\x1f\x7f]/;
 const PHOTO_CAPTION = 1024, TEXT_MESSAGE = 4096;
-const escape = (value: string) => value.replace(/[&<>"']/g, c =>
-  ({'&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'}[c]!));
+export {money};
 const plain = (html: string) => visibleCaption(html).replace(/\s+/g, ' ').trim();
 
 type Currency = 'RUB' | 'USD';
@@ -35,12 +34,6 @@ class Refused extends Error {
   code: string;
   status: number;
   constructor(code: string, status = 409) { super(code); this.code = code; this.status = status; }
-}
-
-export function money(value: number, currency: Currency = 'RUB') {
-  const fixed = Math.round(value * 100) / 100;
-  const [whole, cents] = fixed.toFixed(2).split('.');
-  return whole.replace(/\B(?=(\d{3})+(?!\d))/g, ' ') + (cents === '00' ? '' : ',' + cents) + (currency === 'USD' ? ' USD' : ' ₽');
 }
 
 export function validManifest(id: string, raw: string): Manifest {
@@ -120,7 +113,9 @@ export function editorialParts(m: Manifest) {
   const lines = m.text.split('\n');
   const [title, blank] = lines;
   // GCC may include paragraphs. Keep the three product lines and total anchored to the end.
-  const expected = factLines(m);
+  const compact = productLines(m.items);
+  const expected = lines.slice(-compact.length).every((line,i)=>
+    line.replaceAll('&#x27;','&#39;')===compact[i]) ? compact : factLines(m);
   const facts = lines.slice(-expected.length);
   const gap = lines.at(-expected.length - 1);
   const advice = lines.slice(2, -expected.length - 1).join('\n');
@@ -166,8 +161,8 @@ export function compose(m: Manifest, edit: {title?: unknown; advice?: unknown} =
   if (notice && [title, advice].some(s => s.includes('Цены по каталогу (') || s.includes(CATALOG_WARNING))) {
     throw new Refused('editorial_text_invalid');
   }
-  const html = [`<b>${escape(title)}</b>`, '', escape(advice), '', ...(notice ? [notice, ''] : []), ...factLines(m)].join('\n');
-  return {title, advice, html, length: visibleCaption(html).length,
+  const html = productText(title,advice,m.items);
+  return {title, advice, html, dates, length: visibleCaption(html).length,
     edited: title !== original.title || advice !== original.advice};
 }
 
@@ -197,7 +192,7 @@ async function plan(b: any, ctx: Context) {
   const draft = await loadDraft(b, ctx);
   const text = compose(draft.manifest, {title: b.title, advice: b.advice});
   const mode = b.mode === 'text_only' ? 'text_only' : 'photos';
-  const limit = mode === 'photos' ? PHOTO_CAPTION : TEXT_MESSAGE;
+  const limit = TEXT_MESSAGE;
   const confirm = await ctx.hash(['private-moda-v1', draft.id, draft.revision, mode, text.html].join('\n'));
   return {draft, text, mode, limit, confirm};
 }
@@ -225,6 +220,7 @@ async function preview(b: any, ctx: Context) {
   return {
     id: p.draft.id, revision: p.draft.revision, category: p.draft.manifest.category,
     title: p.text.title, advice: p.text.advice, edited: p.text.edited, html: p.text.html,
+    separate_text: p.mode==='photos' && p.text.length>PHOTO_CAPTION, price_dates:p.text.dates,
     length: p.text.length, limit: p.limit, too_long: p.text.length > p.limit,
     mode: p.mode, photo_count: p.mode === 'photos' ? photoKeys(p.draft.manifest).length : 0,
     publication_enabled: ctx.enabled, confirm: p.confirm, ...state,
@@ -252,16 +248,17 @@ async function publish(b: any, ctx: Context) {
   const form = new FormData();
   form.set('chat_id', channel);
   let method: string;
+  const separate = photos.length && p.text.length>PHOTO_CAPTION;
   if (photos.length) {
-    method = attachPhotos(form, photos, p.text.html, true);
+    method = attachPhotos(form, photos, separate ? '' : p.text.html, true);
   } else {
     method = 'sendMessage';
     form.set('text', p.text.html);
     form.set('parse_mode', 'HTML');
     form.set('link_preview_options', JSON.stringify({is_disabled: true}));
   }
-  let sent: any[];
-  try {
+  const ids: number[] = [];
+  async function send(method:string, form:FormData, expected:number) {
     const r = await ctx.telegram('https://api.telegram.org/bot' + token + '/' + method,
       {method: 'POST', body: form, signal: AbortSignal.timeout(20000)});
     const answer = await r.json();
@@ -272,18 +269,34 @@ async function publish(b: any, ctx: Context) {
       throw e;
     }
     if (!r.ok || answer.ok !== true) throw Error('delivery_unconfirmed');
-    sent = Array.isArray(answer.result) ? answer.result : [answer.result];
-    if (sent.length !== Math.max(photos.length, 1) || sent.some(x => !Number.isSafeInteger(x?.message_id))) {
+    const sent = Array.isArray(answer.result) ? answer.result : [answer.result];
+    if (sent.length !== expected || sent.some(x => !Number.isSafeInteger(x?.message_id) || x.message_id<=0) ||
+        new Set(sent.map(x=>x.message_id)).size!==expected) {
       throw Error('delivery_unconfirmed');
+    }
+    ids.push(...sent.map(x=>x.message_id));
+  }
+  try {
+    await send(method,form,Math.max(photos.length,1));
+    if(separate){
+      // Persist the confirmed album before the text. An interruption leaves a non-retryable claim.
+      const saved = await ctx.rpc('ms_publication_finish', {p_id:p.draft.id,p_attempt:attempt,
+        p_status:'uncertain',p_ids:[...ids],p_error:'delivery_unconfirmed'});
+      if(!saved)throw Error('delivery_unconfirmed');
+      const message = new FormData();
+      message.set('chat_id',channel);
+      message.set('text',p.text.html);
+      message.set('parse_mode','HTML');
+      message.set('link_preview_options',JSON.stringify({is_disabled:true}));
+      await send('sendMessage',message,1);
     }
   } catch (e) {
     // A definite Telegram refusal may be retried after a fix; anything else stays blocked.
-    const definite = e instanceof TelegramRejected;
+    const definite = !ids.length && e instanceof TelegramRejected;
     const code = definite ? (e as Error).message : 'delivery_unconfirmed';
-    try { await ctx.rpc('ms_publication_finish', {p_id: p.draft.id, p_attempt: attempt, p_status: definite ? 'failed' : 'uncertain', p_error: code}); } catch {}
+    try { await ctx.rpc('ms_publication_finish', {p_id: p.draft.id, p_attempt: attempt, p_status: definite ? 'failed' : 'uncertain', p_ids: ids, p_error: code}); } catch {}
     return {status: 502, body: {error: code, ...(definite ? {description: (e as any).description} : {})}};
   }
-  const ids = sent.map(x => x.message_id);
   for (let i = 0; i < 3; i++) {
     try {
       if (await ctx.rpc('ms_publication_finish', {p_id: p.draft.id, p_attempt: attempt, p_status: 'published', p_ids: ids})) {
