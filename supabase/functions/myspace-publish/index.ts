@@ -1,7 +1,6 @@
 import {TelegramRejected,validateCaption,publicationMedia,downloadPublicationPhotos,convertPublicationWebp,telegramRejection} from './core.ts';
 import {editorialFiles,handleEditorial,isPrivateFashionId} from './editorial.ts';
 import {ownerPrivateFashion} from './private-fashion-publish.ts';
-import {loadPrivateHistory} from './private-history-publish.ts';
 import {handlePrivateModa,PRIVATE_MODA_ACTIONS} from './private-moda.ts';
 import {selectVerifier} from '../myspace-pwa/select-access.mjs';
 import {handleSelect,owner as selectOwner} from './select-publish.mjs';
@@ -71,7 +70,7 @@ Deno.serve(async req=>{
  return saved.ok?respond({ok:true,configured:true}):respond({error:'credential_store_failed'},502);
  }
  const moderatorId=await moderator(String(b.session||''));if(!moderatorId)return respond({error:'unauthorized'},403);
- if(action==='select_preview'||action==='select_publish'){
+ if(['select_preview','select_publish','select_status','select_reject'].includes(action)){
   const verify=selectVerifier(req,Deno.env,selectOwner);
   if(!verify||moderatorId!=='880098519')return respond({error:'unauthorized'},403);
   const token=(req.headers.get('authorization')||'').slice(7);
@@ -81,14 +80,13 @@ Deno.serve(async req=>{
   const result=await handleSelect(b,context,moderatorId);
   return respond(result.body,result.status);
  }
- if(['editorial_preview','editorial_publish','editorial_list','editorial_status'].includes(action)){
+ if(['editorial_preview','editorial_publish','editorial_list','editorial_status','editorial_reject'].includes(action)){
   const privateEdition=isPrivateFashionId(String(b.space||''),id);
   const includePrivate=moderatorId==='880098519';
   if(privateEdition&&!includePrivate)return respond({error:'unauthorized'},403);
   const context={...editorialContext,includePrivate,privateFashion:privateEdition?(cardId:string)=>
     ownerPrivateFashion(cardId,Deno.env.get('MYSPACE_FASHION_PUBLICATION_APPROVALS'),privateDraftObject):undefined,
-   privateHistory:includePrivate?(cardId:string,revision:unknown)=>
-    loadPrivateHistory(cardId,revision,privateDraftObject):undefined};
+   privateHistoryObject:includePrivate?privateDraftObject:undefined};
   const result=await handleEditorial(b,context);return respond(result.body,result.status);
  }
  if(PRIVATE_MODA_ACTIONS.includes(action)){const result=await handlePrivateModa(b,privateModaContext(),moderatorId);return respond(result.body,result.status)}

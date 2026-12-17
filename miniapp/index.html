@@ -373,7 +373,7 @@ body>nav.nav{display:none!important}
 #modaShell .list{padding-bottom:22px}
 #modaShell #published{cursor:pointer}
 </style>
-<link rel="stylesheet" href="myspace-editorial.css?v=20261207-clean">
+<link rel="stylesheet" href="myspace-editorial.css?v=20261217-moderation">
 <link rel="stylesheet" href="fashion-select.css">
 </head><body>
 <div id="pullIndicator" role="status" aria-live="polite"><div class="pull-ring"></div><span id="pullMessage">Обновляю…</span></div><section class="pwa-boot" id="pwaBoot" role="status" aria-label="Загрузка My Space"><div class="pwa-boot-brand">My Space.</div></section><section class="pwa-gate hidden" id="pwaGate" style="display:none">
@@ -560,11 +560,11 @@ body>nav.nav{display:none!important}
 <button class="gallery-arrow gallery-next" id="galleryNext" type="button" aria-label="Следующее фото" hidden><svg width="20" height="26" viewBox="0 0 20 26" fill="none" aria-hidden="true"><path d="m6 4 9 9-9 9" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"/></svg></button>
 <div class="gallery-dots" id="galleryDots" role="group" aria-label="Номера фотографий" hidden></div>
 </div><div class="detail-contents"><span class="eyebrow" id="detailType"></span><h1 class="detail-title" id="detailTitle"></h1><div class="post-text" id="postText"></div></div></div><div class="detail-actions" id="actions"></div></div>
-<script src="fashion-select.js"></script>
+<script src="fashion-select.js?v=20261217-rejection"></script>
 <script src="network.js?v=20261128"></script>
 <script src="notifications.js?v=20261207-clean"></script>
 <script src="gestures.js?v=20261114-1"></script>
-<script src="editorial-publish.js?v=20261207-delivered"></script>
+<script src="editorial-publish.js?v=20261217-actions"></script>
 <script>
 (()=>{'use strict';
 let tg=window.Telegram?.WebApp;const BASE='https://raw.githubusercontent.com/Grach31/irina-mods/main/';
@@ -672,9 +672,7 @@ async function scopedSelect(session){
   }
   return reply;
  }
- return {profile,api:{send,receipt:packet=>call('receipt',JSON.stringify(packet)),history:after=>call('history',after?JSON.stringify({after}):undefined),
-   edit:cmd=>call('edit',JSON.stringify(cmd)),
-   publication:async cmd=>{
+ const publication=async cmd=>{
     if(!profile.canPublish||!pwaModerator||!pwaSession||selectProfile!==profile)throw Error('select_access');
     const bearer=await authAccessToken();
     if(!bearer||selectProfile!==profile)throw Error('select_access');
@@ -683,7 +681,11 @@ async function scopedSelect(session){
       redirect:'error',credentials:'omit',signal:authScope.signal},45000);
     if(!response.ok||selectProfile!==profile)throw Error(data.error||'select_publication');
     return data;
-   },
+   };
+ return {profile,api:{send,receipt:packet=>call('receipt',JSON.stringify(packet)),history:after=>call('history',after?JSON.stringify({after}):undefined),
+   edit:cmd=>call('edit',JSON.stringify(cmd)),
+   copyFields:async options=>(await import('./private-moda-publish.mjs?v=20261217-actions')).createEditorialCopyFields(options),
+   moderation:publication,publication,
    card:(id,index,fingerprint)=>call('card',JSON.stringify({id,index,fingerprint}))}};
 }
 function revokeSelect(){
@@ -882,7 +884,7 @@ async function msLoadPrivateHistory(){
  const next=new Map(),fresh=[];
  try{
   if(!privateHistoryReader){
-   const [mod,client]=await Promise.all([msDeadline(()=>import('./private-history.mjs?v=20261207-delivered'),6000),authClient()]);
+   const [mod,client]=await Promise.all([msDeadline(()=>import('./private-history.mjs?v=20261217-rejection'),6000),authClient()]);
    if(!current())throw Error('session_changed');
    privateHistoryReader=mod.createPrivateHistoryReader(client,msDeadline);
   }
@@ -893,7 +895,14 @@ async function msLoadPrivateHistory(){
    const key=row.id+'@'+row.revision;
    let photo=privateHistoryPhotos.get(key);
    if(!photo){
-    const handle=await privateHistoryReader.photo(row);
+    let handle;
+    try{handle=await privateHistoryReader.photo(row)}
+    catch{
+     if(!current())throw Error('session_changed');
+     // Keep the authorized card, never substitute an external URL for the original.
+     out.push({...row,photos:[],originalUnavailable:true});
+     continue;
+    }
     if(!current()){handle.release();throw Error('session_changed')}
     photo={url:handle.url,release:handle.release};fresh.push(photo);
    }
@@ -981,6 +990,7 @@ function msRenderEditorial(type,data){
   }
   toggle.onclick=()=>{const expanded=!detail.classList.toggle('hidden');toggle.setAttribute('aria-expanded',String(expanded));toggle.textContent=expanded?'Свернуть ↑':'Подробнее ↓'};
   if(heroPhoto)card.append(heroPhoto);
+  if(item.privatePreview&&item.originalUnavailable)meta.textContent+=' · Оригинал фотографии недоступен';
   card.append(meta,title,lead,toggle,detail);
   if(type==='history'){
    if(!item.privatePreview)editorialPublisher?.attach(card,'history',item.id);
@@ -1966,13 +1976,13 @@ async function privateModaAct(action,d){
   if(!confirm('Отклонить эту подборку? Она уйдёт из очереди публикации. В Telegram ничего не отправляется.'))return;
   modaAction=true;
   try{await publishApi({action:'private_moda_reject',session,id:d.id,revision:d.revision},signal);if(!signal.aborted){privateModaStatus(d.id,'rejected');closeModaDetail()}}
-  catch(e){if(!signal.aborted){const mod=await import('./private-moda-publish.mjs?v=20261216-currencies').catch(()=>null);alert(mod?mod.errorText(e):'Действие не выполнено: '+e.message)}}
+  catch(e){if(!signal.aborted){const mod=await import('./private-moda-publish.mjs?v=20261217-actions').catch(()=>null);alert(mod?mod.errorText(e):'Действие не выполнено: '+e.message)}}
   finally{modaAction=false}
   return;
  }
  modaAction=true;
  try{
-  const mod=await import('./private-moda-publish.mjs?v=20261216-currencies');
+  const mod=await import('./private-moda-publish.mjs?v=20261217-actions');
   if(signal.aborted||session!==pwaSession)return;
   privatePublisher??=new mod.PrivateModaPublisher({api:(payload)=>publishApi(payload,authScope.signal),session,onDecision:privateModaStatus,groupPrices:groupModaPrices});
   privatePublisher.open(d,{edit:action==='edit'});

@@ -28,6 +28,8 @@ const assert = require('node:assert/strict');
   manifest.rights_verified = false;
   const history = {...manifest, privatePreview: true, revision: 'b'.repeat(64),
     privateOriginal: {hash: manifest.original_sha256}};
+  const missing = {...history,id:'missing-photo',revision:'d'.repeat(64),
+    photos:[{url:'https://example.invalid/unverified.jpg'}]};
   const post = buildEditorial('history', {...manifest, history_revision: history.revision, sources: [], photos: [{...manifest.photos[0],
     url: 'https://myspace.invalid/history/' + manifest.original_sha256 + '.jpg'}]});
   const requests = [];
@@ -39,8 +41,11 @@ const assert = require('node:assert/strict');
   window.__privateHistory = {
     createPrivateHistoryReader() {
       return {
-        async load() { return [history]; },
-        async photo() { return {url: 'blob:private-photo', release() {}}; },
+        async load() { return [missing,history]; },
+        async photo(row) {
+          if(row===missing)throw Error('Private object unavailable');
+          return {url: 'blob:private-photo', release() {}};
+        },
         close() {}
       };
     }
@@ -59,6 +64,12 @@ const assert = require('node:assert/strict');
       const body = JSON.parse(options.body || '{}');
       if (body.action === 'session_exchange') return ok({token: 'a'.repeat(64), can_moderate: true});
       requests.push(body);
+      if(body.action==='editorial_reject'){
+        assert.equal(body.confirm,true);
+        assert.equal(body.id,missing.id);
+        assert.equal(body.history_revision,missing.revision);
+        return ok({status:'rejected'});
+      }
       if (body.action === 'editorial_list') return ok({items: published ?
         [{space: 'history', source_id: history.id, status: 'published', message_ids: [501]}] : []});
       if (body.action === 'editorial_preview') {
@@ -79,7 +90,7 @@ const assert = require('node:assert/strict');
   };
   window.supabase = {createClient: window.__createClient};
   window.localStorage.setItem('myspace.auth.v1', 'fixture');
-  inline = inline.replace("import('./private-history.mjs?v=20261207-delivered')",
+  inline = inline.replace("import('./private-history.mjs?v=20261217-rejection')",
     'Promise.resolve(window.__privateHistory)');
   window.eval(fs.readFileSync(path.join(root, 'miniapp/network.js'), 'utf8'));
   for (const name of ['notifications.js', 'gestures.js', 'editorial-publish.js']) {
@@ -100,6 +111,15 @@ const assert = require('node:assert/strict');
   const cardSelector = '[data-material-id="' + history.id + '"]';
   await settle(() => get('historyItems').querySelector(cardSelector), 'private history card');
   const card = get('historyItems').querySelector(cardSelector);
+  const unavailable=get('historyItems').querySelector('[data-material-id="missing-photo"]');
+  assert(unavailable && !unavailable.querySelector('img'));
+  window.confirm=()=>true;
+  unavailable.querySelector('.ep-reject').click();
+  await settle(()=>unavailable.querySelector('.ep-open').textContent==='Отклонено','reject without photo');
+  assert.equal(requests.filter(r=>r.action==='editorial_reject').length,1);
+  assert.equal(requests.filter(r=>['editorial_preview','editorial_publish'].includes(r.action)).length,0);
+  assert(unavailable.querySelector('.ep-open').disabled);
+  console.log('PASS: missing private JPEG, no fallback, reject bound to revision, adjacent card retained');
   const links = [...card.querySelectorAll('figure a')].map(link => link.textContent);
   assert(links.includes('Источник: ' + manifest.photos[0].credit), 'source and credit are shown');
   assert(links.includes('Лицензия: CC BY-SA 4.0'), 'archive license is shown');

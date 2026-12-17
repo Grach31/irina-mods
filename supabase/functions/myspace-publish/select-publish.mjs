@@ -62,11 +62,37 @@ export async function inspectText(b,c){
   return {text,digest,channel:target};
 }
 
+// Private moderation does not imply public text or media rights.
+async function moderationCard(b,c){
+  const grant=await c.verify();
+  need(grant?.account===owner && grant.owner===true && grant.subject==='myspace' && !grant.offline &&
+    Date.now()<grant.until*1000 && typeof b.id==='string' && /^[a-f0-9]{32}$/.test(b.id) &&
+    Number.isInteger(b.index)&&b.index>=0&&b.index<20&&hex(b.fingerprint));
+  const raw=await grant.card(b.id,b.index,b.fingerprint);
+  need(typeof raw==='string'&&await c.hash(raw)===b.fingerprint);
+  const m=JSON.parse(raw);
+  need(m.recipient===await c.hash(JSON.stringify(['select-profile',grant.subject])) &&
+    m.request_id===b.id&&m.index===b.index&&m.publication_allowed===false &&
+    ['select_card_v3','select_group_v4'].includes(m.version)&&!('parent' in m)&&
+    Number.isSafeInteger(m.expires)&&Date.now()<m.expires*1000&&m.expires*1000<=grant.expires);
+  return m;
+}
+
 export async function handleSelect(b,c,moderator){
   let claim;
   const id=b.id+'-'+b.index;
   try{
-    need(moderator==='880098519' && ['select_preview','select_publish'].includes(b.action));
+    need(moderator==='880098519' && ['select_preview','select_publish','select_status','select_reject'].includes(b.action));
+    if(b.action==='select_status'||b.action==='select_reject'){
+      await moderationCard(b,c);
+      if(b.action==='select_status'){
+        const rows=await c.db('myspace_editorial_publications?space=eq.select&source_id=eq.'+id+'&select=status');
+        return result({status:rows[0]?.status??'draft'});
+      }
+      need(b.confirm===true);
+      const rejected=await c.rpc('ms_ep_reject',{p_space:'select',p_id:id,p_revision:b.fingerprint,p_private_history:false});
+      return result(rejected,rejected.error?409:200);
+    }
     const preview=await inspectText(b,c);
     // Explicit, expiring, per-derivative approval, separate from the private-use inspection.
     const approved=()=>{

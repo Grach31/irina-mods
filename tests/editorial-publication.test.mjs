@@ -4,7 +4,6 @@ import {createHash} from 'node:crypto';
 import {readFileSync} from 'node:fs';
 import {buildEditorial,handleEditorial,findsPhoto} from '../supabase/functions/myspace-publish/editorial.ts';
 import {ownerPrivateFashion} from '../supabase/functions/myspace-publish/private-fashion-publish.ts';
-import {loadPrivateHistory} from '../supabase/functions/myspace-publish/private-history-publish.ts';
 import {downloadPublicationPhotos,visibleCaption} from '../supabase/functions/myspace-publish/core.ts';
 const photo='https://brand.example/photo.jpg';
 const news={id:'news-1',title:'Новая коллекция',summary:'Краткая выжимка.',why:'Почему это интересно.',source:'Издание',url:'https://source.example/article',image_url:photo,image_credit:'Бренд / Издание'};
@@ -19,7 +18,7 @@ test('Time Machine preserves every displayed original field, photograph, caption
 test('long full text splits without truncation, broken HTML or surrogate pairs',()=>{
  const text='Очень длинный исходный текст 🤍 '.repeat(500);const p=buildEditorial('history',{...history,description:text});assert(p.parts.length>2);const chunks=p.parts.filter(x=>x.kind==='text').map(x=>visibleCaption(x.html));assert(chunks.join('').includes(text));for(const part of p.parts)assert(visibleCaption(part.html).length<=(part.kind==='media'?1024:4096));
 });
-function fixture({item=news,space='fashion',mode='ok',convertWebp,privateFashion,privateHistory}={}){
+function fixture({item=news,space='fashion',mode='ok',convertWebp,privateFashion,privateHistory,includePrivate=!!privateHistory}={}){
  let row=null,sendCount=0,photos=0,failedOnce=false,checkpoints=0;let photoTail=0;const sends=[],messages=[],uploaded=[];
  const response=(x,status=200)=>new Response(JSON.stringify(x),{status});
  const fetcher=async(url,opts={})=>{
@@ -38,7 +37,13 @@ function fixture({item=news,space='fashion',mode='ok',convertWebp,privateFashion
   throw Error('Unexpected '+url);
  };
  const rpc=async(name,p)=>{
+  if(name==='ms_ep_reject'){
+   if(row&&row.status!=='rejected')return {error:'rejection_not_available',status:row.status};
+   row={status:'rejected',revision:p.p_revision,next_part:0,message_ids:[]};
+   return {status:'rejected'};
+  }
   if(name==='ms_ep_claim'){
+   if(row?.status==='rejected')return {error:'rejected'};
    if(row&&['published','publishing','uncertain'].includes(row.status))return {error:{published:'already_published',publishing:'already_processing',uncertain:'delivery_unconfirmed'}[row.status]};
    if(row?.next_part>0&&row.revision!==p.p_revision)return {error:'partial_revision_changed'};
    row={...row,status:'publishing',revision:p.p_revision,plan:p.p_plan,next_part:row?.next_part||0,message_ids:row?.message_ids||[],attempt_id:'attempt'};return {ok:true,...row};
@@ -48,7 +53,7 @@ function fixture({item=news,space='fashion',mode='ok',convertWebp,privateFashion
   }
   if(name==='ms_ep_fail'){row.status=p.p_status;return true}throw Error(name);
  };
- const c={fetcher,convertWebp,privateFashion,privateHistory,includePrivate:!!privateHistory,rpc,db:async()=>row?[row]:[],hash:async s=>createHash('sha256').update(s).digest('hex'),credentials:async()=>({token:'test-token',channel:'@stamboi'})};
+ const c={fetcher,convertWebp,privateFashion,privateHistoryObject:privateHistory,includePrivate,rpc,db:async()=>row?[row]:[],hash:async s=>createHash('sha256').update(s).digest('hex'),credentials:async()=>({token:'test-token',channel:'@stamboi'})};
  return {call:(action,extra={})=>handleEditorial({action,space,id:item.id,...extra},c),get:()=>({row,sendCount,sends,messages,photos,checkpoints,uploaded}),changePhoto:()=>photoTail++};
 }
 test('preview is read-only; publication needs its exact approved revision and blocks repeats',async()=>{
@@ -69,12 +74,12 @@ function privateHistoryFixture({name='history-decade',mode,transform=()=>{}}={})
  let manifest=Buffer.from(JSON.stringify(item)),photo=original;
  const revision=createHash('sha256').update(manifest).digest('hex');
  const requests=[];
- const privateHistory=(id,hash)=>loadPrivateHistory(id,hash,async path=>{
+ const privateHistory=async path=>{
   requests.push(path);
   if(path==='history/'+item.id+'/manifest.json')return new Response(manifest);
   if(path===item.original_object)return new Response(photo);
   throw Error('Unexpected private object: '+path);
- });
+ };
  const catalogItem={...item,photos:[{...item.photos[0],url:'https://brand.example/archive.jpg'}]};
  const f=fixture({item:catalogItem,space:'history',mode,privateHistory});
  return {
@@ -345,4 +350,22 @@ test('unknown publication keeps manual Fashion preview, exact approval and dupli
  assert.equal((await f.call('editorial_publish',{revision:preview.body.revision})).body.status,'published');
  assert.equal((await f.call('editorial_publish',{revision:preview.body.revision})).body.error,'already_published');
  assert.deepEqual(f.get().sends,['sendPhoto']);
+});
+
+
+test('Owner rejection of an exact editorial item does not download media or send anything',async()=>{
+ for(const [space,item] of [['fashion',news],['history',history]]){
+  const guest=fixture({space,item});
+  assert.equal((await guest.call('editorial_reject',{confirm:true})).status,403);
+  const f=fixture({space,item,includePrivate:true});
+  assert.equal((await f.call('editorial_reject')).status,403);
+  const r=await f.call('editorial_reject',{confirm:true});
+  assert.equal(r.status,200);assert.equal(r.body.status,'rejected');
+  assert.equal(f.get().photos,0);assert.equal(f.get().sendCount,0);
+  assert.equal((await f.call('editorial_status')).body.status,'rejected');
+  const preview=await f.call('editorial_preview');
+  assert.equal(preview.body.status,'rejected');
+  assert.equal((await f.call('editorial_publish',{revision:preview.body.revision})).body.error,'rejected');
+  assert.equal(f.get().sendCount,0);
+ }
 });

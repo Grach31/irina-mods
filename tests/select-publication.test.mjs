@@ -92,3 +92,41 @@ test('Select ambiguous Telegram outcome or lost database acknowledgement never r
     assert.ok(c.calls.includes('ms_ep_fail'));
   }
 });
+
+test('Select rejection closes a previously approved preview without any Telegram request',async()=>{
+  const {c,b,send,approve}=setup();
+  await approve();
+  const ledger=new Map();
+  c.rpc=async(name,{p_id})=>{
+    if(ledger.has(p_id))return {error:'already_claimed'};
+    assert.equal(name,'ms_ep_reject');
+    ledger.set(p_id,'rejected');
+    return {status:'rejected'};
+  };
+  const rejected=await handleSelect({...b,action:'select_reject'},c,'880098519');
+  assert.equal(rejected.body.status,'rejected');
+  assert.equal((await send()).status,409);
+  assert.equal((await send()).status,409);
+  assert.equal(c.posts.length,0);
+});
+
+test('Private Select rejection needs the exact readable card and owner, not publication approval',async()=>{
+  const {c,b,grant,send}=setup();
+  let state='draft';
+  c.db=async()=>state==='draft'?[]:[{status:state}];
+  c.rpc=async(name,args)=>{
+    assert.equal(name,'ms_ep_reject');assert.equal(args.p_space,'select');
+    assert.equal(args.p_id,b.id+'-'+b.index);assert.equal(args.p_revision,b.fingerprint);
+    state='rejected';return {status:state};
+  };
+  Object.assign(b,{action:'select_status'});
+  assert.equal((await send()).body.status,'draft');
+  b.action='select_reject';
+  assert.equal((await send()).status,403);
+  b.confirm=true;grant.owner=false;
+  assert.equal((await send()).status,403);
+  grant.owner=true;
+  assert.equal((await send()).body.status,'rejected');
+  b.action='select_status';assert.equal((await send()).body.status,'rejected');
+  assert.equal(c.posts.length,0);
+});
