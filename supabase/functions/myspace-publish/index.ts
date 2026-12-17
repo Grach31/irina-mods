@@ -1,7 +1,6 @@
 import {TelegramRejected,validateCaption,publicationMedia,downloadPublicationPhotos,convertPublicationWebp,telegramRejection} from './core.ts';
 import {editorialFiles,handleEditorial,isPrivateFashionId} from './editorial.ts';
 import {ownerPrivateFashion} from './private-fashion-publish.ts';
-import {loadPrivateHistory} from './private-history-publish.ts';
 import {handlePrivateModa,PRIVATE_MODA_ACTIONS} from './private-moda.ts';
 import {selectVerifier} from '../myspace-pwa/select-access.mjs';
 import {handleSelect,owner as selectOwner} from './select-publish.mjs';
@@ -87,8 +86,7 @@ Deno.serve(async req=>{
   if(privateEdition&&!includePrivate)return respond({error:'unauthorized'},403);
   const context={...editorialContext,includePrivate,privateFashion:privateEdition?(cardId:string)=>
     ownerPrivateFashion(cardId,Deno.env.get('MYSPACE_FASHION_PUBLICATION_APPROVALS'),privateDraftObject):undefined,
-   privateHistory:includePrivate?(cardId:string,revision:unknown)=>
-    loadPrivateHistory(cardId,revision,privateDraftObject):undefined};
+   privateHistoryObject:includePrivate?privateDraftObject:undefined};
   const result=await handleEditorial(b,context);return respond(result.body,result.status);
  }
  if(PRIVATE_MODA_ACTIONS.includes(action)){const result=await handlePrivateModa(b,privateModaContext(),moderatorId);return respond(result.body,result.status)}

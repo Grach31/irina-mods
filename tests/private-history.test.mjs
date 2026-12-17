@@ -39,6 +39,16 @@ test('owner reads the private history card and the exact original photo',async()
  reader.close();await assert.rejects(fetch(handle.url));
 });
 
+test('a missing JPEG keeps the verified manifest available for rejection only',async()=>{
+ const s=fake(),reader=createPrivateHistoryReader(s.client,deadline);
+ s.objects.delete(manifest.original_object);
+ const [row]=await reader.load();
+ assert.equal(row.id,manifest.id);
+ assert.match(row.revision,/^[0-9a-f]{64}$/);
+ await assert.rejects(reader.photo(row),/unavailable/);
+ reader.close();
+});
+
 test('a private copy can cite a file declaration without asserting verified rights',async()=>{
  const record='https://commons.wikimedia.org/wiki/File:Dress.jpg';
  const item=structuredClone(manifest);

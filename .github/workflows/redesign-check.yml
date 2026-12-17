@@ -17,6 +17,11 @@ on:
       - supabase/migrations/20261216160100_select_publication.sql
       - supabase/migrations/20261217000100_editorial_rejection.sql
       - tests/editorial-rejection.sql
+      - tests/select-isolated.sql
+      - tests/select-cards.sql
+      - tests/select-races.py
+      - tests/select-moderation.cjs
+      - miniapp/fashion-select.js
       - .github/workflows/redesign-check.yml
   workflow_dispatch:
 permissions:
@@ -40,12 +45,18 @@ jobs:
           done
           docker exec "$name" pg_isready -h 127.0.0.1 -U postgres
           db() { docker exec -i "$name" psql -X -v ON_ERROR_STOP=1 -h 127.0.0.1 -U postgres -d postgres; }
-          printf '%s\n' 'create role anon; create role authenticated; create role service_role bypassrls;' | db
+          db < tests/select-isolated.sql
+          db < staging/fashion-select/owner-review.sql
           db < supabase/editorial/publications.sql
+          db < supabase/migrations/20261215072502_select_shared_publisher.sql
+          db < supabase/migrations/20261215091000_select_editorial.sql
+          db < supabase/migrations/20261216160000_select_members.sql
           db < supabase/migrations/20261216160100_select_publication.sql
+          db < tests/select-cards.sql
           db < supabase/migrations/20261217000100_editorial_rejection.sql
           db < tests/editorial-publication.sql
           db < tests/editorial-rejection.sql
+          python3 tests/select-races.py "$name"
   smoke:
     if: github.event_name == 'pull_request' || github.ref == 'refs/heads/redesign/my-space-editorial'
     runs-on: ubuntu-latest
@@ -74,6 +85,7 @@ jobs:
           node tests/private-history-dom.cjs
           node tests/history-license-dom.cjs
       - run: npx playwright install --with-deps chromium webkit
+      - run: node tests/select-moderation.cjs
       - name: Generate local PWA icons
         run: |
           python - <<'PY'

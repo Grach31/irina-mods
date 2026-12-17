@@ -10,6 +10,10 @@ begin
  assert r->>'status'='rejected';
  assert public.ms_ep_reject('fashion',k,repeat('a',64),false)->>'status'='rejected';
  assert public.ms_ep_claim('fashion',k,repeat('b',64),'[{"kind":"text"}]')->>'error'='rejected';
+ assert public.ms_ep_reject('history','private-story',repeat('c',64),true)->>'status'='rejected';
+ assert public.ms_ep_claim('history','private-story',repeat('d',64),'[{"kind":"media"}]')->>'error'='rejected';
+ assert (select plan#>>'{0,private_history}' from public.myspace_editorial_publications
+         where space='history' and source_id='private-story')='true';
  r:=public.ms_ep_reject('select',s,repeat('a',64),false);
  assert r->>'status'='rejected';
  assert public.ms_select_claim(s,repeat('b',64),'9983fe8e-9a69-4ed5-b8ec-f8e056c2f280')->>'error'='already_claimed';

@@ -60,8 +60,8 @@ export function createPrivateHistoryReader(client,deadline){
    const raw=await bytesOf(manifestBlob,100000);
    const manifest=JSON.parse(new TextDecoder().decode(raw));
    const original=validateHistoryManifest(manifest,id);
-   const name=original.hash+'.jpg';
-   need(entries.has(name),'Private history original unavailable');
+   // A valid manifest identifies the card even when Storage no longer lists its JPEG.
+   const originalListed=entries.has(original.hash+'.jpg');
    const photos=manifest.photos.map(photo=>({...photo,
     url:https(photo?.url)?photo.url:undefined,
     source_url:https(photo?.source_url)?photo.source_url:undefined,
@@ -74,7 +74,7 @@ export function createPrivateHistoryReader(client,deadline){
     credit:manifest.credit,license:manifest.license,author:manifest.author,rights:manifest.rights,
     rights_verified:manifest.rights_verified,private_use_basis:manifest.private_use_basis,
     added_at:manifest.added_at,added_at_source:manifest.added_at_source,
-    revision:await digest(raw),privatePreview:true,privateOriginal:original};
+    revision:await digest(raw),privatePreview:true,privateOriginal:original,originalListed};
   }));
   need(!signal.aborted,'Private history cancelled');
   return rows.filter(Boolean);
@@ -85,6 +85,7 @@ export function createPrivateHistoryReader(client,deadline){
    return catalog;
   },
   async photo(row){
+   need(row.originalListed!==false,'Private history original unavailable');
    const key=row.revision;
    if(ready.has(key))return ready.get(key);
    if(photos.has(key))return photos.get(key);

@@ -93,6 +93,23 @@ test('Select ambiguous Telegram outcome or lost database acknowledgement never r
   }
 });
 
+test('Select rejection closes a previously approved preview without any Telegram request',async()=>{
+  const {c,b,send,approve}=setup();
+  await approve();
+  const ledger=new Map();
+  c.rpc=async(name,{p_id})=>{
+    if(ledger.has(p_id))return {error:'already_claimed'};
+    assert.equal(name,'ms_ep_reject');
+    ledger.set(p_id,'rejected');
+    return {status:'rejected'};
+  };
+  const rejected=await handleSelect({...b,action:'select_reject'},c,'880098519');
+  assert.equal(rejected.body.status,'rejected');
+  assert.equal((await send()).status,409);
+  assert.equal((await send()).status,409);
+  assert.equal(c.posts.length,0);
+});
+
 test('Private Select rejection needs the exact readable card and owner, not publication approval',async()=>{
   const {c,b,grant,send}=setup();
   let state='draft';

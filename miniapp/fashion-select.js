@@ -385,6 +385,7 @@
     close();
     render();
     edit.onclick=()=>{
+      if(edit.disabled||terminal)return;
       card.dataset.editing='true';
       edit.hidden=publish.hidden=reject.hidden=true;
       title.value=values().title;
@@ -401,14 +402,19 @@
         status.textContent={rejected:'Отклонено',published:'Опубликовано в Telegram',publishing:'Отправка выполняется',uncertain:'Отправка требует проверки',failed:'Публикация требует проверки'}[state];
       }
     }
-    if(canReject){
-      edit.disabled=publish.disabled=reject.disabled=true;
+    async function refreshDecision(){
+      if(!canReject)return false;
       try{
         const reply=await api.moderation({...address,action:'select_status'});
         require(['draft','rejected','published','publishing','uncertain','failed'].includes(reply.status));
         decision(reply.status);
-        edit.disabled=publish.disabled=reject.disabled=false;
-      }catch{status.textContent='Не удалось проверить статус. Обновите список.';}
+        return true;
+      }catch{return false;}
+    }
+    if(canReject){
+      edit.disabled=publish.disabled=reject.disabled=true;
+      if(await refreshDecision())edit.disabled=publish.disabled=reject.disabled=terminal;
+      else status.textContent='Не удалось проверить статус. Обновите список.';
       reject.onclick=async()=>{
         if(reject.disabled||terminal||!window.confirm('Отклонить подборку? Она останется в истории, публикация будет закрыта.'))return;
         edit.disabled=publish.disabled=reject.disabled=true;
@@ -416,11 +422,14 @@
           const reply=await api.moderation({...address,action:'select_reject',confirm:true});
           require(reply.status==='rejected');
           decision(reply.status);
-        }catch{status.textContent='Отклонение не подтверждено. Обновите список.';}
+        }catch{
+          await refreshDecision();
+          if(!terminal)status.textContent='Отклонение не подтверждено. Обновите список.';
+        }
       };
     }
     save.onclick=async()=>{
-      if(save.disabled)return;
+      if(save.disabled||terminal)return;
       const change={title:title.value.trim(),body:body.value.trim()};
       if(!change.title||!change.body||/[\d<>@₽$€]|https?[:/]|www\.|рубл|наличи|артикул|\b(rub|usd|eur)\b/iu.test(change.title+' '+change.body)){
         status.textContent='Заполните заголовок и текст без чисел, цен, артикулов и ссылок.';
@@ -433,11 +442,15 @@
         saved=reply.copy;
         render(); close();
         status.textContent='Сохранено';
-      }catch{status.textContent='Сохранение не подтверждено. Скопируйте правки и обновите список.';}
+      }catch{
+        // The edit endpoint intentionally does not expose the publication ledger.
+        await refreshDecision();
+        if(!terminal)status.textContent='Сохранение не подтверждено. Скопируйте правки и обновите список.';
+      }
       finally{save.disabled=cancel.disabled=title.disabled=body.disabled=false;}
     };
     publish.onclick=async()=>{
-      if(publish.disabled)return;
+      if(publish.disabled||terminal)return;
       publish.disabled=edit.disabled=reject.disabled=true;
       status.textContent='Проверяем права…';
       try{
@@ -454,7 +467,7 @@
         approval.hidden=false;
         message.textContent='Telegram · '+preview.channel+' · только текст\n\n'+preview.text;
         confirm.onclick=async()=>{
-          if(confirm.disabled)return;
+          if(confirm.disabled||terminal)return;
           confirm.disabled=back.disabled=true;
           try{
             const sent=await api.publication({...address,action:'select_publish',revision:saved.revision,
@@ -463,13 +476,18 @@
             decision('published');
             status.textContent='Опубликовано в Telegram · '+preview.channel;
           }catch{
+            await refreshDecision();
+            if(terminal)return;
             decision('uncertain');
             status.textContent='Доставка не подтверждена. Проверьте журнал публикаций.';
           }
           close();
           publish.disabled=true;
         };
-      }catch{status.textContent='Публикация закрыта. Нужен допуск проверенного текста и источников.';}
+      }catch{
+        await refreshDecision();
+        if(!terminal)status.textContent='Публикация закрыта. Нужен допуск проверенного текста и источников.';
+      }
       finally{publish.disabled=edit.disabled=reject.disabled=false;}
     };
   }

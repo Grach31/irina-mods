@@ -560,7 +560,7 @@ body>nav.nav{display:none!important}
 <button class="gallery-arrow gallery-next" id="galleryNext" type="button" aria-label="Следующее фото" hidden><svg width="20" height="26" viewBox="0 0 20 26" fill="none" aria-hidden="true"><path d="m6 4 9 9-9 9" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"/></svg></button>
 <div class="gallery-dots" id="galleryDots" role="group" aria-label="Номера фотографий" hidden></div>
 </div><div class="detail-contents"><span class="eyebrow" id="detailType"></span><h1 class="detail-title" id="detailTitle"></h1><div class="post-text" id="postText"></div></div></div><div class="detail-actions" id="actions"></div></div>
-<script src="fashion-select.js?v=20261217-actions"></script>
+<script src="fashion-select.js?v=20261217-rejection"></script>
 <script src="network.js?v=20261128"></script>
 <script src="notifications.js?v=20261207-clean"></script>
 <script src="gestures.js?v=20261114-1"></script>
@@ -884,7 +884,7 @@ async function msLoadPrivateHistory(){
  const next=new Map(),fresh=[];
  try{
   if(!privateHistoryReader){
-   const [mod,client]=await Promise.all([msDeadline(()=>import('./private-history.mjs?v=20261207-delivered'),6000),authClient()]);
+   const [mod,client]=await Promise.all([msDeadline(()=>import('./private-history.mjs?v=20261217-rejection'),6000),authClient()]);
    if(!current())throw Error('session_changed');
    privateHistoryReader=mod.createPrivateHistoryReader(client,msDeadline);
   }
@@ -895,7 +895,14 @@ async function msLoadPrivateHistory(){
    const key=row.id+'@'+row.revision;
    let photo=privateHistoryPhotos.get(key);
    if(!photo){
-    const handle=await privateHistoryReader.photo(row);
+    let handle;
+    try{handle=await privateHistoryReader.photo(row)}
+    catch{
+     if(!current())throw Error('session_changed');
+     // Keep the authorized card, never substitute an external URL for the original.
+     out.push({...row,photos:[],originalUnavailable:true});
+     continue;
+    }
     if(!current()){handle.release();throw Error('session_changed')}
     photo={url:handle.url,release:handle.release};fresh.push(photo);
    }
@@ -983,6 +990,7 @@ function msRenderEditorial(type,data){
   }
   toggle.onclick=()=>{const expanded=!detail.classList.toggle('hidden');toggle.setAttribute('aria-expanded',String(expanded));toggle.textContent=expanded?'Свернуть ↑':'Подробнее ↓'};
   if(heroPhoto)card.append(heroPhoto);
+  if(item.privatePreview&&item.originalUnavailable)meta.textContent+=' · Оригинал фотографии недоступен';
   card.append(meta,title,lead,toggle,detail);
   if(type==='history'){
    if(!item.privatePreview)editorialPublisher?.attach(card,'history',item.id);

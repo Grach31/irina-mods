@@ -1,4 +1,5 @@
 import {downloadPublicationPhotos,convertPublicationWebp,telegramRejection,visibleCaption} from './core.ts';
+import {loadPrivateHistory,loadPrivateHistoryManifest} from './private-history-publish.ts';
 const escape=(s:unknown)=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]!));
 const https=(s:unknown)=>{try{const u=new URL(String(s));if(u.protocol==='https:'&&!u.username&&!u.password)return u.href}catch{}throw Error('editorial_photo_required')};
 export const editorialFiles:Record<string,string>={
@@ -108,12 +109,12 @@ export function buildEditorial(space:string,item:any,override?:string,textOnly=f
 }
 type PrivateEditorial={item:any,mediaFetcher:typeof fetch};
 type PrivateFashion=PrivateEditorial&{textOnly?:boolean};
-type Context={includePrivate?:boolean,privateFashion?:(id:string)=>Promise<PrivateFashion>,privateHistory?:(id:string,revision:unknown)=>Promise<PrivateEditorial>,db:(path:string,method?:string,data?:unknown)=>Promise<any>,rpc:(name:string,data:unknown)=>Promise<any>,hash:(s:string)=>Promise<string>,credentials:()=>Promise<{token:string,channel:string}>,fetcher?:typeof fetch,convertWebp?:(bytes:Uint8Array)=>Promise<Uint8Array>};
+type Context={includePrivate?:boolean,privateFashion?:(id:string)=>Promise<PrivateFashion>,privateHistoryObject?:(path:string)=>Promise<Response>,db:(path:string,method?:string,data?:unknown)=>Promise<any>,rpc:(name:string,data:unknown)=>Promise<any>,hash:(s:string)=>Promise<string>,credentials:()=>Promise<{token:string,channel:string}>,fetcher?:typeof fetch,convertWebp?:(bytes:Uint8Array)=>Promise<Uint8Array>};
 export async function handleEditorial(b:any,c:Context){
  const result=(body:any,status=200)=>({body,status}),fetcher=c.fetcher||fetch;
  const space=String(b.space||''),id=String(b.id||'');
  const privateHistory=space==='history'&&Object.hasOwn(b,'history_revision');
- if(privateHistory&&!c.privateHistory)return result({error:'unauthorized'},403);
+ if(privateHistory&&!c.privateHistoryObject)return result({error:'unauthorized'},403);
  const publicHistoryOnly=c.includePrivate?'':'&plan->0->>private_history=is.null';
  if(b.action==='editorial_list'){
   const scope=c.includePrivate?'':'&space=neq.select&or=(space.neq.fashion,source_id.not.like.fd-*)'+publicHistoryOnly;
@@ -125,9 +126,17 @@ export async function handleEditorial(b:any,c:Context){
  if(b.action==='editorial_reject'&&(c.includePrivate!==true||!['fashion','history'].includes(space)||b.confirm!==true))
   return result({error:'unauthorized'},403);
  try{
+  const reject=async(revision:string)=>{
+   const rejected=await c.rpc('ms_ep_reject',{p_space:space,p_id:id,p_revision:revision,p_private_history:privateHistory});
+   return result(rejected,rejected.error?409:200);
+  };
   let item:any,privateMedia:typeof fetch|undefined,textOnly=false;
   if(privateHistory){
-   const story=await c.privateHistory!(id,b.history_revision);
+   if(b.action==='editorial_reject'){
+    const {revision}=await loadPrivateHistoryManifest(id,b.history_revision,c.privateHistoryObject!);
+    return await reject(revision);
+   }
+   const story=await loadPrivateHistory(id,b.history_revision,c.privateHistoryObject!);
    item=story.item;privateMedia=story.mediaFetcher;
   }else if(isPrivateFashionId(space,id)){
    if(!c.privateFashion)throw Error('fashion_publication_approval_required');
@@ -144,8 +153,7 @@ export async function handleEditorial(b:any,c:Context){
   }
   if(b.action==='editorial_reject'){
    // Resolve the current authorized item, but do not build/download publication media.
-   const rejected=await c.rpc('ms_ep_reject',{p_space:space,p_id:id,p_revision:await c.hash(JSON.stringify(item)),p_private_history:privateHistory});
-   return result(rejected,rejected.error?409:200);
+   return await reject(await c.hash(JSON.stringify(item)));
   }
   if(b.text!==undefined&&typeof b.text!=='string')throw Error('editorial_text_invalid');
   const mediaFetcher:typeof fetch=privateMedia||(space==='finds'

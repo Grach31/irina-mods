@@ -4,7 +4,6 @@ import {createHash} from 'node:crypto';
 import {readFileSync} from 'node:fs';
 import {buildEditorial,handleEditorial,findsPhoto} from '../supabase/functions/myspace-publish/editorial.ts';
 import {ownerPrivateFashion} from '../supabase/functions/myspace-publish/private-fashion-publish.ts';
-import {loadPrivateHistory} from '../supabase/functions/myspace-publish/private-history-publish.ts';
 import {downloadPublicationPhotos,visibleCaption} from '../supabase/functions/myspace-publish/core.ts';
 const photo='https://brand.example/photo.jpg';
 const news={id:'news-1',title:'Новая коллекция',summary:'Краткая выжимка.',why:'Почему это интересно.',source:'Издание',url:'https://source.example/article',image_url:photo,image_credit:'Бренд / Издание'};
@@ -54,7 +53,7 @@ function fixture({item=news,space='fashion',mode='ok',convertWebp,privateFashion
   }
   if(name==='ms_ep_fail'){row.status=p.p_status;return true}throw Error(name);
  };
- const c={fetcher,convertWebp,privateFashion,privateHistory,includePrivate,rpc,db:async()=>row?[row]:[],hash:async s=>createHash('sha256').update(s).digest('hex'),credentials:async()=>({token:'test-token',channel:'@stamboi'})};
+ const c={fetcher,convertWebp,privateFashion,privateHistoryObject:privateHistory,includePrivate,rpc,db:async()=>row?[row]:[],hash:async s=>createHash('sha256').update(s).digest('hex'),credentials:async()=>({token:'test-token',channel:'@stamboi'})};
  return {call:(action,extra={})=>handleEditorial({action,space,id:item.id,...extra},c),get:()=>({row,sendCount,sends,messages,photos,checkpoints,uploaded}),changePhoto:()=>photoTail++};
 }
 test('preview is read-only; publication needs its exact approved revision and blocks repeats',async()=>{
@@ -75,12 +74,12 @@ function privateHistoryFixture({name='history-decade',mode,transform=()=>{}}={})
  let manifest=Buffer.from(JSON.stringify(item)),photo=original;
  const revision=createHash('sha256').update(manifest).digest('hex');
  const requests=[];
- const privateHistory=(id,hash)=>loadPrivateHistory(id,hash,async path=>{
+ const privateHistory=async path=>{
   requests.push(path);
   if(path==='history/'+item.id+'/manifest.json')return new Response(manifest);
   if(path===item.original_object)return new Response(photo);
   throw Error('Unexpected private object: '+path);
- });
+ };
  const catalogItem={...item,photos:[{...item.photos[0],url:'https://brand.example/archive.jpg'}]};
  const f=fixture({item:catalogItem,space:'history',mode,privateHistory});
  return {

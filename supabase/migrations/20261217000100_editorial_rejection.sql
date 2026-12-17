@@ -46,5 +46,38 @@ begin
 end $$;
 revoke all on function public.ms_ep_reject(text,text,text,boolean) from public,anon,authenticated;
 grant execute on function public.ms_ep_reject(text,text,text,boolean) to service_role;
+
+-- ms_ep_reject already takes this key. Include single-use Select claims in the
+-- same critical section, before ON CONFLICT resolves the ledger's unique key.
+create function fashion_select.lock_publication() returns trigger
+language plpgsql security invoker set search_path='' as $$
+begin
+ perform pg_advisory_xact_lock(hashtextextended('editorial:select:'||new.source_id,0));
+ return new;
+end $$;
+revoke all on function fashion_select.lock_publication() from public,anon,authenticated,service_role,grach_moda_publisher;
+create trigger select_publication_lock before insert on public.myspace_editorial_publications
+ for each row when (new.space='select' and new.status='publishing')
+ execute function fashion_select.lock_publication();
+
+-- AFTER INSERT runs only after the invoker's RLS checks, including on direct
+-- column INSERTs. A conflict rolls back the revision. No callable ledger reader.
+create function fashion_select.guard_copy_revision() returns trigger
+language plpgsql security definer set search_path='' as $$
+declare k text:=new.packet_id||'-'||new.position_no;
+begin
+ -- The lookup must get a fresh snapshot after waiting for another transaction.
+ if current_setting('transaction_isolation') <> 'read committed' then
+  raise sqlstate 'PT409' using message='Select revision conflict';
+ end if;
+ perform pg_advisory_xact_lock(hashtextextended('editorial:select:'||k,0));
+ if exists(select from public.myspace_editorial_publications where space='select' and source_id=k) then
+  raise sqlstate 'PT409' using message='Select revision conflict';
+ end if;
+ return null;
+end $$;
+revoke all on function fashion_select.guard_copy_revision() from public,anon,authenticated,service_role,grach_moda_publisher;
+create trigger select_revision_guard after insert on fashion_select.copy_revision
+ for each row execute function fashion_select.guard_copy_revision();
 notify pgrst,'reload schema';
 commit;

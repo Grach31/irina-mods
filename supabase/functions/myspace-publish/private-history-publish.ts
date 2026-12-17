@@ -17,7 +17,7 @@ function metadata(value: unknown, limit: number) {
  if (typeof value === 'string' && value.trim()) return value.slice(0, limit);
 }
 
-export async function loadPrivateHistory(
+export async function loadPrivateHistoryManifest(
  id: string, revision: unknown, object: (path: string) => Promise<Response>,
 ) {
  need(ID.test(id));
@@ -35,6 +35,13 @@ export async function loadPrivateHistory(
   width + height <= 10000 && Math.max(width, height) <= 20 * Math.min(width, height), 'history_photo_dimensions');
  need(text(manifest.title, 300) && [manifest.period, manifest.description, manifest.then, manifest.now].every(value => text(value, 12000)) &&
   Number.isInteger(manifest.year) && manifest.year >= 1 && manifest.year <= 9999, 'editorial_text_invalid');
+ return {manifest,revision,key,size,sha};
+}
+
+export async function loadPrivateHistory(
+ id: string, revision: unknown, object: (path: string) => Promise<Response>,
+) {
+ const {manifest,key,size,sha} = await loadPrivateHistoryManifest(id,revision,object);
  // Version 1 binds one original. Use the first photo's metadata when present.
  const photo = Array.isArray(manifest.photos) ? manifest.photos[0] : undefined;
  const photoSource = source(photo?.source_url);
