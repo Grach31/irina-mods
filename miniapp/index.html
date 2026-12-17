@@ -560,7 +560,7 @@ body>nav.nav{display:none!important}
 <button class="gallery-arrow gallery-next" id="galleryNext" type="button" aria-label="Следующее фото" hidden><svg width="20" height="26" viewBox="0 0 20 26" fill="none" aria-hidden="true"><path d="m6 4 9 9-9 9" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"/></svg></button>
 <div class="gallery-dots" id="galleryDots" role="group" aria-label="Номера фотографий" hidden></div>
 </div><div class="detail-contents"><span class="eyebrow" id="detailType"></span><h1 class="detail-title" id="detailTitle"></h1><div class="post-text" id="postText"></div></div></div><div class="detail-actions" id="actions"></div></div>
-<script src="fashion-select.js?v=20261217-rejection"></script>
+<script src="fashion-select.js?v=20261217-confirm"></script>
 <script src="network.js?v=20261128"></script>
 <script src="notifications.js?v=20261207-clean"></script>
 <script src="gestures.js?v=20261114-1"></script>
@@ -655,7 +655,8 @@ async function scopedSelect(session){
   if(!response.ok||data?.channel!=='select_v2'||(data.scope!==expected&&data.scope!==shared)||!window.FashionSelect.allowed(data)||
      (data.scope===shared&&uid!==ownerId)||
      (data.accountScope!==undefined && (data.accountScope!==shared||data.scope!==shared))||
-     (profile&&(data.scope!==profile.scope||data.offline!==profile.offline||data.accountScope!==profile.accountScope))){
+     (profile&&(data.scope!==profile.scope||data.offline!==profile.offline||data.accountScope!==profile.accountScope||
+       data.permanent!==profile.permanent||data.previousEnd!==profile.previousEnd||data.until!==profile.until))){
    if(profile&&selectProfile===profile)revokeSelect();
    throw Error('select_access');
   }

@@ -1,4 +1,5 @@
-// An approved text derivative only. A private card or photograph is never itself published.
+import {permanentAccount,currentCard} from '../myspace-pwa/select-access.mjs';
+import {attachPhotos} from './telegram-photos.mjs';
 const target='@stamboi';
 export const owner='9983fe8e-9a69-4ed5-b8ec-f8e056c2f280';
 const hex=x=>typeof x==='string' && /^[a-f0-9]{64}$/.test(x);
@@ -6,12 +7,105 @@ const need=ok=>{if(!ok)throw Error('select_publication_denied');};
 const clean=value=>typeof value==='string'&&value.trim()&&!/[\u0000-\u0009\u000b-\u001f\u202a-\u202e\u2066-\u2069]/u.test(value);
 const result=(body,status=200)=>({body,status});
 
+const active=g=>g?.account===owner && g.owner===true && g.subject==='myspace' && !g.offline &&
+  (permanentAccount(g) || (!g.permanent && Number.isSafeInteger(g.until) && Date.now()<g.until*1000));
+
+// Verify the immutable, GCC-inspected offer and the current Publisher projection.
+// Web pages and news have no such provenance, even on a registered domain.
+function officialProduct(g,m){
+  const shop=m.facts.shop;
+  need(currentCard(g,m) && m.price_source?.kind==='catalog' && m.facts.kind==='product' &&
+    typeof shop==='string' && Object.hasOwn(g.sources,shop) && g.sources[shop].publication===true &&
+    [shop,'www.'+shop].includes(new URL(m.url).host) && hex(g.sources[shop].review) &&
+    Array.isArray(m.photos) && m.photos.length<=3 && !!m.photos.length!==!!m.media_reason);
+  if(!m.official){
+    // Pre-transition cards have immutable catalog provenance, but no frame permission receipt.
+    need(m.expires===g.previousEnd && !m.photos.length);
+    return;
+  }
+  need(m.official.publication===true && (!m.photos.length || m.official.photos===true));
+}
+
+async function verifiedPhotos(m,c,collect){
+  const seen=new Set(), frames=[];
+  let size=0;
+  for(const p of m.photos){
+    const u=new URL(p.source);
+    need(p.owner===m.url && p.profile==='moda_product' && u.protocol==='https:' && !u.username &&
+      !u.password && !u.port && !u.hash && hex(p.source_sha256) && hex(p.jpeg_sha256) &&
+      !seen.has(p.jpeg_sha256) && await c.hash(JSON.stringify([m.url,m.facts.sku??null,p.source]))===p.frame &&
+      [p.width,p.height,p.original_width,p.original_height,p.bytes].every(Number.isSafeInteger) &&
+      Math.min(p.width,p.height)>=300 && Math.max(p.width,p.height)<=2000 &&
+      p.width<=p.original_width && p.height<=p.original_height && p.bytes>=100 &&
+      (size+=p.bytes)<=2500000 && typeof p.jpeg==='string' && p.jpeg.length===4*Math.ceil(p.bytes/3));
+    const bytes=Uint8Array.from(atob(p.jpeg),v=>v.charCodeAt(0));
+    const digest=Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',bytes)),
+      n=>n.toString(16).padStart(2,'0')).join('');
+    need(bytes.length===p.bytes && bytes[0]===255 && bytes[1]===216 && bytes[2]===255 &&
+      bytes.at(-2)===255 && bytes.at(-1)===217 && digest===p.jpeg_sha256);
+    seen.add(digest);
+    frames.push({digest,...(collect?{bytes}:{})});
+  }
+  return frames;
+}
+
+function telegramParts(text,frames){
+  const parts=[];
+  let remaining=frames.length && text.length<=1024 ? '' : text;
+  while(remaining){
+    let n=remaining.length;
+    if(n>4096){
+      n=remaining.lastIndexOf('\n',4096);
+      if(n<=0)n=remaining.lastIndexOf(' ',4096);
+      if(n<=0)n=/[\uD800-\uDBFF]/.test(remaining[4095])?4095:4096;
+    }
+    const chunk=remaining.slice(0,n).trim();
+    if(chunk)parts.push({kind:'text',text:chunk,frames:[]});
+    remaining=remaining.slice(n).trimStart();
+  }
+  for(let i=0;i<frames.length;i+=10){
+    const group=frames.slice(i,i+10);
+    parts.push({kind:group.length===1?'photo':'album',text:!i && !parts.length?text:'',frames:group});
+  }
+  need(parts.length>0 && parts.length<=64);
+  return parts;
+}
+
+async function deliver(part,c,token){
+  let method,init;
+  if(part.frames.length){
+    const form=new FormData();
+    form.set('chat_id',target);
+    method=attachPhotos(form,part.frames.map((p,i)=>({name:'photo'+i+'.jpg',bytes:p.bytes})),part.text);
+    init={body:form};
+  }else{
+    method='sendMessage';
+    init={headers:{'Content-Type':'application/json'},body:JSON.stringify({
+      chat_id:target,text:part.text,link_preview_options:{is_disabled:true}
+    })};
+  }
+  const response=await c.telegram('https://api.telegram.org/bot'+token+'/'+method,{
+    method:'POST',redirect:'error',signal:AbortSignal.timeout(20000),...init
+  });
+  const data=await response.json();
+  const messages=Array.isArray(data.result)?data.result:[data.result];
+  need(response.ok && data.ok===true && messages.length===Math.max(1,part.frames.length) &&
+    messages.every(x=>Number.isSafeInteger(x?.message_id) && x.message_id>0));
+  const ids=messages.map(x=>x.message_id);
+  need(new Set(ids).size===ids.length);
+  return ids;
+}
+
 export async function inspectText(b,c){
+  return (await prepare(b,c,false)).preview;
+}
+
+async function prepare(b,c,collect){
   const grant=await c.verify();
-  need(grant?.account===owner && grant.owner===true && grant.subject==='myspace' && !grant.offline &&
-    Date.now()<grant.until*1000 && typeof b.id==='string' && /^[a-f0-9]{32}$/.test(b.id) &&
+  need(active(grant) && typeof b.id==='string' && /^[a-f0-9]{32}$/.test(b.id) &&
     Number.isInteger(b.index)&&b.index>=0&&b.index<20&&hex(b.fingerprint));
   const recipient=await c.hash(JSON.stringify(['select-profile',grant.subject]));
+  const permanent=permanentAccount(grant),frames=[];
   async function load(index,fingerprint){
     const raw=await grant.card(b.id,index,fingerprint);
     need(typeof raw==='string' && await c.hash(raw)===fingerprint);
@@ -20,8 +114,13 @@ export async function inspectText(b,c){
       hex(m.source_sha256) && hex(m.request_sha256) && f.url===m.url && clean(m.url) &&
       url.protocol==='https:' && !url.username && !url.password && !url.hash && !url.port &&
       !/(^|\.)lamoda\.ru\.?$/i.test(url.hostname) &&
-      Number.isSafeInteger(m.expires) && Date.now()<m.expires*1000 && m.expires*1000<=grant.expires &&
-      Number.isSafeInteger(m.observed) && m.observed<m.expires && clean(f.name));
+      currentCard(grant,m) && Number.isSafeInteger(m.observed) && (permanent || m.observed<m.expires) && clean(f.name));
+    if(permanent){
+      officialProduct(grant,m);
+      frames.push(...await verifiedPhotos(m,c,collect));
+      // Drop the base64 immediately. Do not retain both representations of a large group.
+      m.photos=m.photos.map(p=>p.jpeg_sha256);
+    }
     return m;
   }
   const first=await load(b.index,b.fingerprint), all=[first];
@@ -31,7 +130,7 @@ export async function inspectText(b,c){
       need(Number.isInteger(ref.index)&&ref.index>all.at(-1).index&&ref.index<20&&hex(ref.fingerprint));
       const part=await load(ref.index,ref.fingerprint);
       need(part.version==='select_piece_v4'&&part.facts.kind==='product'&&part.parent===b.index&&
-        part.request_sha256===first.request_sha256&&part.expires===first.expires&&part.url===ref.url);
+        part.request_sha256===first.request_sha256&&(permanent || part.expires===first.expires)&&part.url===ref.url);
       all.push(part);
     }
   }else need(first.version==='select_card_v3'&&!first.members);
@@ -57,16 +156,22 @@ export async function inspectText(b,c){
       (s?'. Текущая цена и наличие не проверялись.':''),m.url].join('\n');
   });
   const text=[title,body,...pieces].join('\n\n');
-  need(text.length<=4096);
+  need(permanent || text.length<=4096);
+  const parts=telegramParts(text,frames);
+  if(permanent){
+    const photos=frames.map(p=>p.digest);
+    const digest=await c.hash(JSON.stringify([target,b.id,b.index,b.fingerprint,copy.revision,text,
+      parts.map(p=>[p.kind,p.text,p.frames.map(f=>f.digest)])]));
+    return {preview:{text,digest,photos,parts:parts.length,channel:target},permanent,parts,products:all};
+  }
   const digest=await c.hash(JSON.stringify([target,b.id,b.index,b.fingerprint,copy.revision,text]));
-  return {text,digest,channel:target};
+  return {preview:{text,digest,channel:target},permanent,parts};
 }
 
 // Private moderation does not imply public text or media rights.
 async function moderationCard(b,c){
   const grant=await c.verify();
-  need(grant?.account===owner && grant.owner===true && grant.subject==='myspace' && !grant.offline &&
-    Date.now()<grant.until*1000 && typeof b.id==='string' && /^[a-f0-9]{32}$/.test(b.id) &&
+  need(active(grant) && typeof b.id==='string' && /^[a-f0-9]{32}$/.test(b.id) &&
     Number.isInteger(b.index)&&b.index>=0&&b.index<20&&hex(b.fingerprint));
   const raw=await grant.card(b.id,b.index,b.fingerprint);
   need(typeof raw==='string'&&await c.hash(raw)===b.fingerprint);
@@ -74,8 +179,30 @@ async function moderationCard(b,c){
   need(m.recipient===await c.hash(JSON.stringify(['select-profile',grant.subject])) &&
     m.request_id===b.id&&m.index===b.index&&m.publication_allowed===false &&
     ['select_card_v3','select_group_v4'].includes(m.version)&&!('parent' in m)&&
-    Number.isSafeInteger(m.expires)&&Date.now()<m.expires*1000&&m.expires*1000<=grant.expires);
+    currentCard(grant,m));
   return m;
+}
+
+// One bounded round trip on the existing Publisher poll. Only the server starts
+// a check. Never accept a probe from the browser or resume a timed-out attempt.
+async function confirmSources(c,id,digest){
+  const signal=AbortSignal.timeout(12000);
+  const check=p_probe=>c.rpc('ms_select_check',{p_id:id,p_revision:digest,p_probe},signal);
+  const pause=c.pause??(ms=>new Promise(resolve=>setTimeout(resolve,ms)));
+  const first=await check(null);
+  if(first?.error==='already_claimed')return first;
+  const probe=first?.probe;
+  need(first?.confirmed===false && typeof probe==='string' &&
+    /^[a-f0-9]{8}-(?:[a-f0-9]{4}-){3}[a-f0-9]{12}$/.test(probe));
+  for(let n=0;n<16 && !signal.aborted;n++){
+    await pause(700);
+    const reply=await check(probe);
+    if(reply?.error==='already_claimed')return reply;
+    need(!signal.aborted && reply?.probe===probe && !reply.error);
+    if(reply.confirmed===true)return {probe};
+    need(reply.confirmed===false);
+  }
+  throw Error('select_gcc_unavailable');
 }
 
 export async function handleSelect(b,c,moderator){
@@ -93,9 +220,11 @@ export async function handleSelect(b,c,moderator){
       const rejected=await c.rpc('ms_ep_reject',{p_space:'select',p_id:id,p_revision:b.fingerprint,p_private_history:false});
       return result(rejected,rejected.error?409:200);
     }
-    const preview=await inspectText(b,c);
-    // Explicit, expiring, per-derivative approval, separate from the private-use inspection.
+    const prepared=await prepare(b,c,false);
+    const {preview,parts,permanent}=prepared;
+    // The compatibility path applies only to the old, dated text contract.
     const approved=()=>{
+      if(permanent)return;
       const a=c.approval(preview.digest);
       need(a?.digest===preview.digest && a.text===true && a.sources===true && a.inspected===true &&
         a.channel===target && Number.isSafeInteger(a.expires) && Date.now()<a.expires*1000);
@@ -108,24 +237,46 @@ export async function handleSelect(b,c,moderator){
     need(b.confirm===true && b.channel===target && b.digest===preview.digest);
     const credentials=await c.credentials();
     need(credentials.token && credentials.channel===target);
-    const reservation=await c.rpc('ms_select_claim',{p_id:id,p_revision:b.digest,p_actor:owner});
+    const args={p_id:id,p_revision:b.digest,p_actor:owner};
+    if(permanent){
+      let confirmation;
+      try{confirmation=await confirmSources(c,id,b.digest);}
+      catch{return result({error:'select_gcc_unavailable'},503);}
+      if(confirmation.error)return result({error:'already_claimed'},409);
+      // Re-read the projection after GCC answered. An acknowledgement can carry a revocation.
+      try{
+        const grant=await c.verify();
+        need(permanentAccount(grant) && (await grant.copy(b)).revision===b.revision);
+        for(const m of prepared.products)officialProduct(grant,m);
+      }catch{return result({error:'select_sources_changed'},403);}
+      args.p_probe=confirmation.probe;
+      args.p_parts=parts.map(p=>({kind:p.kind,count:p.frames.length,
+        copy_revision:b.revision,fingerprint:b.fingerprint}));
+    }
+    const reservation=await c.rpc('ms_select_claim',args);
+    if(reservation?.error==='select_sources_changed')return result({error:reservation.error},409);
     if(!reservation?.attempt_id)return result({error:'already_claimed'},409);
     claim={p_space:'select',p_id:id,p_attempt:reservation.attempt_id};
-    need((await inspectText(b,c)).digest===preview.digest);
+    const checked=await prepare(b,c,true);
+    need(checked.preview.digest===preview.digest && checked.permanent===permanent);
     approved();
-    const response=await c.telegram('https://api.telegram.org/bot'+credentials.token+'/sendMessage',{
-      method:'POST',headers:{'Content-Type':'application/json'},redirect:'error',signal:AbortSignal.timeout(20000),
-      body:JSON.stringify({chat_id:target,text:preview.text,link_preview_options:{is_disabled:true}})
-    });
-    const data=await response.json();
-    need(response.ok && data.ok===true && Number.isSafeInteger(data.result?.message_id));
-    for(let i=0;i<3;i++){
-      try{
-        const saved=await c.rpc('ms_ep_checkpoint',{...claim,p_part:0,p_ids:[data.result.message_id]});
-        if(saved?.ok && saved.status==='published')return result({status:'published'});
-      }catch{ /* Retry only the receipt. */ }
+    for(const [part,payload] of checked.parts.entries()){
+      if(permanent){
+        const grant=await c.verify();
+        need(permanentAccount(grant) && (await grant.copy(b)).revision===b.revision);
+        for(const m of checked.products)officialProduct(grant,m);
+      }
+      const ids=await deliver(payload,c,credentials.token);
+      let stored=false;
+      for(let i=0;i<3 && !stored;i++){
+        try{
+          const saved=await c.rpc('ms_ep_checkpoint',{...claim,p_part:part,p_ids:ids});
+          stored=saved?.ok===true && saved.status===(part+1===parts.length?'published':'publishing');
+        }catch{ /* Retry only the receipt. */ }
+      }
+      need(stored);
     }
-    throw Error('checkpoint');
+    return result({status:'published'});
   }catch{
     if(claim){
       try{await c.rpc('ms_ep_fail',{...claim,p_status:'uncertain',p_error:'delivery_unconfirmed'});}catch{}

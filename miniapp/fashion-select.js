@@ -182,6 +182,14 @@
     return card;
   }
 
+  function deadline(profile,m){
+    if(profile.permanent===true && profile.accountScope && profile.until===null &&
+       (m.expires===null || (!m.official && Number.isSafeInteger(profile.previousEnd) &&
+         profile.previousEnd===m.expires && m.observed<m.expires)))return null;
+    require(Number.isSafeInteger(m.expires) && m.observed<m.expires && Date.now()<m.expires*1000);
+    return m.expires;
+  }
+
   async function readObject(api, profile, id, row, edits) {
     require(!profile.offline && /^[0-9a-f]{64}$/.test(row.fingerprint));
     const reply = await api.card(id, row.index, row.fingerprint);
@@ -192,8 +200,9 @@
       m.index===row.index && m.url===row.url && f.url===row.url && url.protocol==='https:' &&
       !url.username && !url.password && !url.port && !url.hash && m.publication_allowed===false &&
       /^[a-f0-9]{64}$/.test(m.source_sha256) && /^[a-f0-9]{64}$/.test(m.request_sha256) &&
-      Number.isSafeInteger(m.expires) && Date.now()<m.expires*1000 && m.observed<m.expires &&
+      Number.isSafeInteger(m.observed) && m.observed>0 && m.observed*1000<=Date.now()+60000 &&
       Array.isArray(m.photos) && m.photos.length<=3 && !!m.photos.length!==!!m.media_reason);
+    deadline(profile,m);
     const news=f.kind==='news';
     require(news ? f.source : f.kind==='product' && /^[A-Z]{3}$/.test(f.currency) &&
       /^\d+(?:\.\d+)?$/.test(f.price) && Number(f.price)>0 && (f.currency!=='RUB'||f.price===f.price_rub));
@@ -209,6 +218,7 @@
   async function editorial(api, profile, id, row, rows, blobs) {
     const edits={};
     const m=await readObject(api,profile,id,row,edits);
+    const products=[m];
     const group=m.version==='select_group_v4';
     require((group || m.version==='select_card_v3') && typeof m.title==='string' && m.title.trim() &&
       typeof m.body==='string' && m.body.trim() && !('parent' in m));
@@ -238,8 +248,9 @@
           ref.fingerprint===link.fingerprint);
         const part=await readObject(api,profile,id,link);
         require(part.version==='select_piece_v4' && part.facts.kind==='product' && part.parent===m.index &&
-          part.request_sha256===m.request_sha256 && part.expires===m.expires &&
+          part.request_sha256===m.request_sha256 && (profile.permanent===true || part.expires===m.expires) &&
           !('title' in part || 'body' in part || 'members' in part));
+        products.push(part);
         await append(part);
       }
     }
@@ -248,9 +259,13 @@
       const {copy}=edits;
       require(Number.isSafeInteger(copy.revision) && copy.revision>=0 &&
         (!copy.revision || typeof copy.title==='string' && typeof copy.body==='string'));
-      await copyEditor(card,api,profile,address,m,copy);
+      const publishable=profile.permanent!==true || products.every(p=>p.facts.kind==='product' &&
+        p.price_source?.kind==='catalog' && (p.official?.publication===true ||
+          (!p.official && p.expires===profile.previousEnd && !p.photos.length)));
+      await copyEditor(card,api,profile,address,m,copy,products,publishable);
     }
-    return {card,expires:Math.min(profile.until??Infinity,m.expires)};
+    const limits=[profile.until,...products.map(p=>deadline(profile,p))].filter(Number.isSafeInteger);
+    return {card,expires:limits.length?Math.min(...limits):null};
   }
 
   async function renderPart(card,m,group,blobs){
@@ -337,7 +352,7 @@
     return section;
   }
 
-  async function copyEditor(card,api,profile,address,m,saved){
+  async function copyEditor(card,api,profile,address,m,saved,products,publishable){
     const controls=el('div','controls'), status=el('div','note');
     const edit=button('edit','Редактировать'), publish=button('publish','Опубликовать в Telegram'), reject=button('reject','Отклонить');
     const fields=el('div','fields');
@@ -359,10 +374,11 @@
     const original=m.body.replace(/\n\nЦены по каталогу \([^\n]+\)\. Текущие цены и наличие не проверялись\.$/u,'');
     const values=()=>({title:saved.title??m.title,body:saved.body??original});
     fields.append(...(shared?[shared.root]:[title,body]),el('small','hint','Меняйте только авторский текст. Цены, ссылки и характеристики сохраняются отдельно.'),save,cancel);
-    approval.append(message,confirm,back);
+    const previewImages=el('div','gallery');
+    approval.append(message,previewImages,confirm,back);
     controls.append(edit);
     if(canReject)controls.append(reject);
-    if(profile.canPublish)controls.append(publish);
+    if(profile.canPublish && publishable)controls.append(publish);
     controls.append(fields,approval);
     controls.append(status);
     card.append(controls);
@@ -465,7 +481,17 @@
         edit.hidden=publish.hidden=reject.hidden=true;
         card.dataset.editing='true';
         approval.hidden=false;
-        message.textContent='Telegram · '+preview.channel+' · только текст\n\n'+preview.text;
+        const photos=profile.permanent===true ? products.flatMap(p=>p.photos.map(photo=>photo.jpeg_sha256)) : [];
+        if(profile.permanent===true)require(JSON.stringify(photos)===JSON.stringify(preview.photos));
+        previewImages.replaceChildren();
+        if(photos.length){
+          const images=card.querySelectorAll('.fs-gallery img');
+          require(images.length===photos.length);
+          for(const image of images)previewImages.append(image.cloneNode());
+        }
+        previewImages.hidden=!photos.length;
+        message.textContent='Telegram · '+preview.channel+(photos.length?' · фото '+photos.length:' · только текст')+
+          (preview.parts>1?' · сообщений '+preview.parts:'')+'\n\n'+preview.text;
         confirm.onclick=async()=>{
           if(confirm.disabled||terminal)return;
           confirm.disabled=back.disabled=true;
@@ -475,9 +501,17 @@
             require(sent.status==='published');
             decision('published');
             status.textContent='Опубликовано в Telegram · '+preview.channel;
-          }catch{
+          }catch(error){
             await refreshDecision();
             if(terminal)return;
+            if(error.message==='select_gcc_unavailable'||error.message==='select_sources_changed'){
+              close();
+              confirm.disabled=back.disabled=false;
+              status.textContent=error.message==='select_gcc_unavailable'
+                ?'GCC не подтвердил права. Черновик сохранён. Повторите отправку после восстановления связи.'
+                :'Права или версия карточки изменились. Обновите карточку. Отправки не было.';
+              return;
+            }
             decision('uncertain');
             status.textContent='Доставка не подтверждена. Проверьте журнал публикаций.';
           }
@@ -486,7 +520,7 @@
         };
       }catch{
         await refreshDecision();
-        if(!terminal)status.textContent='Публикация закрыта. Нужен допуск проверенного текста и источников.';
+        if(!terminal)status.textContent='Публикация недоступна. Обновите карточку и проверьте доступ к источникам.';
       }
       finally{publish.disabled=edit.disabled=reject.disabled=false;}
     };
@@ -697,12 +731,12 @@
         try {
           const {card,expires}=await editorial(api,profile,id,row,rows,images);
           if(!current())return revoke(images);
-          require(Date.now()<expires*1000);
+          require(expires===null || Date.now()<expires*1000);
           blobs.push(...images);
           item.append(card);
           badge.textContent=images.length?'Приватная карточка':'Карточка без фото';
           badge.classList.add('fs-ok');
-          if(expires<earliest){
+          if(expires!==null && expires<earliest){
             earliest=expires;
             clearTimeout(expiryTimer);
             expiryTimer=setTimeout(()=>{if(current()){history.replaceChildren();revoke(blobs);void refresh();}},
@@ -863,7 +897,7 @@
       root.replaceChildren(el('p','empty','Срок доступа истёк.'));
     };
     let expiry;
-    if(profile.accountScope)expireSession();
+    if(profile.accountScope && !(profile.permanent===true && profile.until===null))expireSession();
     update();
     void refresh();
     return {refresh, close(wipe = false) {

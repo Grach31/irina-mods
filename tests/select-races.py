@@ -4,6 +4,7 @@ import re
 import subprocess
 import sys
 import time
+from pathlib import Path
 from concurrent.futures import ThreadPoolExecutor
 
 container = sys.argv[1]
@@ -132,3 +133,25 @@ sql(f"""do $$ begin
    ('{ledger}'::regclass,'fashion_select.copy_revision'::regclass,'fashion_select.card'::regclass));
 end $$;""")
 print('PASS history unchanged, pre-migration and replayed receipts retained, RLS and privileges checked')
+
+# Apply the actual migration on top of the original archived objects and decisions.
+sql('update fashion_select.binding set enabled=false;')
+sql(Path('supabase/migrations/20261217000200_select_permanent.sql').read_text(encoding='utf8'))
+sql("""update fashion_select.binding set previous_end=ends,ends=null,enabled=true;
+do $$ begin
+ assert not has_column_privilege('authenticated','fashion_select.binding','sources','update');
+ assert not has_column_privilege('grach_moda_publisher','fashion_select.binding','enabled','update');
+ assert not has_column_privilege('grach_moda_publisher','fashion_select.binding','ends','update');
+ assert not has_function_privilege('authenticated','public.ms_select_claim(text,text,uuid,jsonb,uuid)','execute');
+ assert not has_function_privilege('authenticated','public.ms_select_check(text,text,uuid)','execute');
+ assert not has_function_privilege('grach_moda_publisher','public.ms_select_check(text,text,uuid)','execute');
+ assert not has_column_privilege('authenticated','fashion_select.binding','source_ack','update');
+ assert not has_column_privilege('grach_moda_publisher','fashion_select.binding','send_check','update');
+ assert not exists(table public.qa_before except table public.myspace_editorial_publications);
+end $$;""")
+assert history == sql(command(1, 'history', 'B'))
+assert json.loads(sql(command(3, 'copy')))['revision'] == 1
+sql(command(1, 'edit'), conflict=True)
+print('PASS permanent binding keeps both sessions, original cards, revisions, rejection and receipts')
+sql(Path('tests/select-permanent.sql').read_text(encoding='utf8'))
+print('PASS registry revocation, offline and stale GCC replies, exact single-use claim, multi-part receipts and disable')

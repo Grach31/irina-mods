@@ -35,7 +35,11 @@ async function open(browser,width,operation){
     window.FashionSelect.mount(document.querySelector('#selectRoot'),profile,{
       history:async()=>({...profile,groups:[{request_id:id,rows:[{index:0,url,status:'editorial_confirmed',fingerprint}]}]}),
       card:async()=>({...profile,body,copy:{revision:0}}),copyFields:createEditorialCopyFields,
-      edit:cmd=>operation({...cmd,action:'edit'}),moderation:operation,publication:operation,
+      edit:cmd=>operation({...cmd,action:'edit'}),moderation:operation,publication:async cmd=>{
+        const reply=await operation(cmd);
+        if(reply?.error)throw Error(reply.error);
+        return reply;
+      },
     });
   },{profile,id,url,body,fingerprint});
   await page.locator('.fs-edit:enabled').waitFor();
@@ -85,10 +89,44 @@ async function check(browser,mode){
   }finally{await a.close();await b.close();}
 }
 
+async function retryAfterDisconnect(browser){
+  let attempts=0, previews=0, status='draft';
+  const page=await open(browser,375,cmd=>{
+    if(cmd.action==='select_status')return {status};
+    if(cmd.action==='select_preview'){
+      previews++;
+      return {status,channel:'@stamboi',text:'Только текст',digest:hash('preview'+previews)};
+    }
+    assert.equal(cmd.action,'select_publish');
+    assert.equal(cmd.digest,hash('preview'+previews));
+    if(++attempts===1)return {error:'select_gcc_unavailable'};
+    return {status:status='published'};
+  });
+  try{
+    await page.locator('.fs-publish').click();
+    await page.locator('.fs-confirm').click();
+    await page.locator('.fs-controls .fs-note').filter({hasText:'Черновик сохранён'}).waitFor();
+    await page.locator('.fs-edit').click();
+    assert.equal(await page.locator('.mp-edit input').inputValue(),'Сумка');
+    await page.locator('.fs-cancel').click();
+    assert.equal(attempts,1);
+    await page.locator('.fs-publish').click();
+    await page.locator('.fs-confirm').click();
+    await page.locator('.fs-controls .fs-note').filter({hasText:'Опубликовано'}).waitFor();
+    assert.equal(previews,2);
+    assert.equal(attempts,2);
+    assert.equal(await page.locator('.fs-controls button:visible').count(),0);
+    console.log(browser.browserType().name(),'PASS GCC offline, editable draft, owner retry with fresh preview');
+  }finally{await page.close();}
+}
+
 (async()=>{
   for(const engine of [chromium,webkit]){
     const browser=await engine.launch();
-    try{for(const mode of ['edit','select_publish'])await check(browser,mode);}
+    try{
+      for(const mode of ['edit','select_publish'])await check(browser,mode);
+      await retryAfterDisconnect(browser);
+    }
     finally{await browser.close();}
   }
 })().catch(error=>{console.error(error);process.exitCode=1;});
