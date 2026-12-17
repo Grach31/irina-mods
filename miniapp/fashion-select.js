@@ -317,15 +317,7 @@
   const shops = [
     ['2MOOD','2moodstore.com'],['GATE31','www.gate31.ru'],['SELA','www.sela.ru'],['ASKENT','askent.ru'],
     ['The Cultt','thecultt.com'],['Bestwatch','www.bestwatch.ru'],['Glasseslit','www.glasseslit.com'],
-    ['ZARINA','zarina.ru'],['LIMÉ','limestore.com'],['ALL WE NEED','allweneed.ru'],['STUDIO 29','studio-29.ru'],
-    ['USHATÁVA','ushatava.ru'],['LOVE REPUBLIC','loverepublic.ru'],['befree','befree.ru'],
-    ['IDOL','idol.ru'],['ТВОЕ','tvoe.ru'],['TOPTOP','toptop.ru'],['EMKA','emkashop.ru'],
-    ['CHARUEL','charuel.ru'],['BRUSNIKA','brusnikabrand.com'],['ELIS','elis.ru'],['COCOS','cocos-moscow.ru'],
-    ['1811','1811stores.com'],['LAROOM','laroom.ru'],['SODAMODA','sodamoda.ru'],['belle you','belleyou.ru'],
-    ['MONOCHROME','monochrome.ru'],['GRIGRI','grigri.ru'],['KRAKATAU','ru.krakatauwear.com'],
-    ['SHU','shuclothes.com'],['NOVAYA','novayawear.com'],['RXB','rxbshoes.com'],['Arny Praht','arnypraht.com'],
-    ['Август','jewelry-in-august.com'],['Сахарок','saharokstore.ru'],['QARI QRIS','qariqris.com'],
-    ['Alena Akhmadullina','alenaakhmadullina.ru'],['TEGIN','tegin.com'],['VASSA','vassatrend.ru'],['RUBAN','rubancouture.com']
+    ['ZARINA','zarina.ru'],['Befree','befree.ru'],['LOVE REPUBLIC','loverepublic.ru'],['Lamoda','www.lamoda.ru']
   ];
   function directory(){
     const section=el('section','shops'), line=el('div','bar'), list=el('div','stores');
