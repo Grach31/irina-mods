@@ -1888,6 +1888,13 @@ function closeModaDetail(){
  if(wasOpen)setModaCoversActive(true);
 }
 // Keep each displayed amount with its unit without changing the signed text.
+// The moderation bar can wrap to several rows. Keep the last price above it.
+if(typeof ResizeObserver==='function'){
+ const bar=$('actions'),detail=$('detail');
+ new ResizeObserver(()=>{
+  if(bar.offsetHeight)detail.style.paddingBottom=(bar.offsetHeight+12)+'px';
+ }).observe(bar);
+}
 function groupModaPrices(root){
  const walker=document.createTreeWalker(root,NodeFilter.SHOW_TEXT),nodes=[];
  while(walker.nextNode())nodes.push(walker.currentNode);

@@ -292,7 +292,11 @@ async function main(){
     assert.equal(digest,i===0?m.cover_sha256:m.items[i-1].photo_sha256);
     if(!i) await capture(key+'-cover');
    }
-   await page.locator('#postText b').last().evaluate(el=>el.scrollIntoView({block:'center'}));
+   await page.locator('#detail').evaluate(e=>e.scrollTop=e.scrollHeight);
+   await page.waitForFunction(()=>{
+    const total=document.querySelector('#postText b:last-of-type').getBoundingClientRect();
+    return total.bottom<=document.querySelector('#actions').getBoundingClientRect().top;
+   });
    await capture(key+'-prices');
    const intact = root => root.locator('.moda-amount').evaluateAll(nodes =>
     nodes.map(n => n.getClientRects().length === 1 && n.scrollWidth <= n.parentElement.clientWidth));
