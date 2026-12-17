@@ -102,10 +102,10 @@ test('preview rebuilds the approved layout from checked item data', async () => 
   assert.equal(lines[0], '<b>Брюки и платье в паре</b>');
   assert.equal(lines[1], '');
   assert.match(lines[2], /^Наденьте брюки/);
-  assert.equal(lines[4], '• <a href="https://zarina.ru/catalog/product/zr1/">Брюки свободного кроя O&#39;Neil — ZARINA</a> — 3 599 ₽');
-  assert.equal(lines[6], '• <a href="https://zarina.ru/catalog/product/zr2/?a=1&amp;b=2">Платье миди &amp; корсет — ZARINA</a> — 5 999,50 ₽');
-  assert.equal(lines.at(-1), '<b>Итого 19 588,50 ₽</b>');
-  assert.equal(visibleCaption(p.html), visibleCaption(d.manifest.text).replace('&#x27;', "'"));
+  assert.equal(lines[4], '• <a href="https://zarina.ru/catalog/product/zr1/">Брюки свободного кроя O&#39;Neil</a> — ZARINA — 3 599 ₽');
+  assert.equal(lines[6], '• <a href="https://zarina.ru/catalog/product/zr2/?a=1&amp;b=2">Платье миди &amp; корсет</a> — ZARINA — 5 999,50 ₽');
+  assert.equal(lines.at(-1), '<b>Итого: 19 588,50 ₽</b>');
+  assert.equal(visibleCaption(p.html), visibleCaption(d.manifest.text).replace('Итого ', 'Итого: ').replace('&#x27;', "'"));
   assert.equal(p.http, 200);
   assert.equal(p.edited, false);
 });
@@ -117,7 +117,7 @@ test('by default the preview sends the cover and item photos without any rights 
   assert.equal(p.http, 200);
   assert.equal(p.mode, 'photos');
   assert.equal(p.photo_count, 4);
-  assert.equal(p.limit, 1024);
+  assert.equal(p.limit, 4096);
   assert.equal('unverified' in p || 'photos_allowed' in p, false);
 });
 
@@ -234,18 +234,23 @@ test('invalid edits are refused before anything is claimed', async () => {
   assert.equal(h.state.claims, 0);
 });
 
-test('a photo caption longer than Telegram allows is flagged and refused', async () => {
+test('long captions are sent once after the confirmed album', async () => {
   const d = draft();
   const h = harness(d);
   const advice = Array.from({length: 8}, () => 'Наденьте брюки с жакетом и лоферами для встречи, а в выходной смените обувь. Возьмите кеды и джемпер на прогулку.').join('\n');
   const p = await h.preview({advice});
-  assert.equal(p.too_long, true);
-  assert.equal(p.limit, 1024);
+  assert.equal(p.too_long, false);
+  assert.equal(p.separate_text,true);
+  assert.equal(p.limit, 4096);
   const r = await h.publish({advice});
-  assert.equal(r.error, 'caption_too_long');
+  assert.equal(r.http,200);
+  assert.deepEqual(h.state.sends.map(x=>x.method),['sendMediaGroup','sendMessage']);
+  assert.deepEqual(h.state.finishes,['uncertain','published']);
+  assert(!JSON.parse(h.state.sends[0].form.get('media')).some(p=>p.caption));
+  assert.equal(h.state.sends[1].form.get('text'),p.html);
   const text = await h.preview({advice, mode: 'text_only'});
   assert.equal(text.too_long, false);
-  assert.equal(h.state.sends.length, 0);
+  assert.equal(h.state.sends.length, 2);
 });
 
 test('changed manifests, tampered product lines and tampered photos are refused', async () => {
@@ -338,16 +343,16 @@ for (const mode of ['photos', 'text_only']) {
   test('catalog dates survive owner edits and exact confirmation in ' + mode, async () => {
     const d = catalogDraft(), h = harness(d);
     const original = await h.preview({mode});
-    assert.equal(original.html, d.manifest.text);
+    assert.equal(original.price_dates+' '+catalogWarning,catalogNotice);
     const renamed = await h.preview({mode, title:'Оправа для офиса'});
     assert.equal(renamed.html, original.html.replace(original.title, renamed.title));
     const edited = await h.preview({mode, advice:replacement});
-    assert.equal(edited.html.split(catalogNotice).length, 2);
-    assert.equal(edited.html.split(catalogWarning).length, 2);
+    assert.equal(edited.price_dates,original.price_dates);
+    assert(!edited.html.includes(catalogWarning));
     assert.equal(edited.advice, replacement);
     assert(!original.advice.includes(catalogWarning));
     assert.equal(edited.html.slice(edited.html.indexOf('•')), original.html.slice(original.html.indexOf('•')));
-    assert(edited.html.endsWith('<b>Итого 14 990 ₽ + 70,05 USD</b>'));
+    assert(!edited.html.includes('Итого'));
     const request = {action:'private_moda_publish', mode, title:edited.title, advice:edited.advice};
     assert.equal((await h.call({...request, confirm:original.confirm})).error, 'editorial_changed');
     assert.equal(h.state.claims, 0);
@@ -384,9 +389,9 @@ test('only catalog positions appear, grouped by UTC minute with no age limit', a
     m.text = m.text.replace(catalogNotice + '\n\n', '');
   });
   const p = await harness(d).preview();
-  assert(p.html.includes('Цены по каталогу (№ 1, 3 — 01.01.2024 00:00 UTC). ' + catalogWarning));
+  assert(p.price_dates==='Цены по каталогу (№ 1, 3 — 01.01.2024 00:00 UTC).');
   const legacy = feedDraft('mixed');
-  assert.equal((await harness(legacy).preview()).html, legacy.manifest.text);
+  assert.equal((await harness(legacy).preview()).html,p.html);
 });
 
 test('short original GCC advice still confirms, new short advice remains invalid', async () => {
@@ -396,7 +401,7 @@ test('short original GCC advice still confirms, new short advice remains invalid
   const h = harness(d);
   assert.equal((await h.preview({advice:'Иной текст.'})).error, 'editorial_text_invalid');
   assert.equal((await h.publish({mode:'text_only'})).http, 200);
-  assert.equal(h.state.sends[0].form.get('text'), d.manifest.text);
+  assert(h.state.sends[0].form.get('text').includes('Форма &amp; фактура.'));
 });
 
 test('malformed or contradictory provenance blocks preview and publication before claim', async () => {
@@ -423,14 +428,14 @@ test('malformed or contradictory provenance blocks preview and publication befor
   }
 });
 
-test('the notice counts toward the photo caption limit and is never truncated', async () => {
+test('caption boundary uses visible characters and excludes internal provenance', async () => {
   const h = harness(catalogDraft());
   const p = await h.preview({advice:replacement});
   const advice = 'я'.repeat(1024 - p.length + replacement.length);
   const over = await h.preview({advice:advice+'я'});
   assert.equal(over.length, 1025);
-  assert.equal(over.too_long, true);
-  assert.equal((await h.publish({advice:over.advice, mode:'photos'})).error, 'caption_too_long');
+  assert.equal(over.too_long, false);
+  assert.equal(over.separate_text,true);
   assert.equal(h.state.claims + h.state.sends.length, 0);
   const text = await h.preview({advice:over.advice, mode:'text_only'});
   assert.equal(text.limit, 4096);
@@ -439,7 +444,8 @@ test('the notice counts toward the photo caption limit and is never truncated', 
   const at = await h.preview({advice});
   assert.equal(at.length, 1024);
   assert.equal(at.too_long, false);
-  assert(at.html.includes(catalogNotice));
+  assert(!at.html.includes(catalogNotice));
+  assert.equal(at.separate_text,false);
   assert.equal((await h.publish({advice})).http, 200);
   assert.equal(JSON.parse(h.state.sends[0].form.get('media'))[0].caption, at.html);
 });
@@ -450,7 +456,9 @@ for (const key of Object.keys(feeds.cases)) {
     assert.deepEqual(validateManifest(d.manifest,d.id), [...d.photos.keys()]);
     const h = harness(d), p = await h.preview();
     assert.equal(p.http, 200);
-    assert.equal(p.html, d.manifest.text);
+    assert.equal(p.html.includes('Итого:'), key!=='mixed');
+    for(const item of d.manifest.items)assert(p.html.includes(money(item.price,item.currency)));
+    assert.equal(p.html.split('</a> — ').length,4);
     assert.equal(h.state.sends.length, 0);
     const sent = await h.publish();
     assert.equal(sent.http, 200);
@@ -462,7 +470,7 @@ for (const key of Object.keys(feeds.cases)) {
     assert.equal((await t.publish(edited)).http, 200);
     const message = t.state.sends[0].form.get('text');
     assert.ok(message.includes(edited.advice));
-    assert.equal(message.slice(message.indexOf('•')), d.manifest.text.slice(d.manifest.text.indexOf('•')));
+    assert.equal(message.slice(message.indexOf('•')), p.html.slice(p.html.indexOf('•')));
   });
 }
 
@@ -508,4 +516,19 @@ test('money matches the Control Center price format', () => {
   assert.equal(money(450), '450 ₽');
   assert.equal(money(3900), '3 900 ₽');
   assert.equal(money(1234567.5), '1 234 567,50 ₽');
+});
+
+test('a lost long text response after the album preserves ids and blocks replay',async()=>{
+  const h=harness(draft());
+  const post=h.ctx.telegram;
+  h.ctx.telegram=(url,init)=>{
+    if(url.endsWith('/sendMessage'))throw Error('timeout');
+    return post(url,init);
+  };
+  const advice='Подчеркните линию плеч. '.repeat(50).trim();
+  assert.equal((await h.publish({advice})).error,'delivery_unconfirmed');
+  assert.equal(h.state.status,'uncertain');
+  assert.equal(h.state.ids.length,4);
+  assert.equal((await h.publish({advice})).error,'delivery_unconfirmed');
+  assert.equal(h.state.sends.length,1);
 });

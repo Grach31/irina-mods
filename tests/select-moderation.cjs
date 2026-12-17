@@ -55,7 +55,8 @@ async function check(browser,mode){
     assert.equal(cmd.id,id);
     assert.equal(cmd.fingerprint,fingerprint);
     if(cmd.action==='select_status')return {status};
-    if(cmd.action==='select_preview')return {status,channel:'@stamboi',text:'Только текст',digest:hash('test')};
+    if(cmd.action==='select_preview')return {status,channel:'@stamboi',format:'HTML',
+      text:'<b>Сумка</b>\n\nЯ бы добавила шарф.\n\n• <a href="'+url+'">Сумка</a> — shop.example — 240 USD\n\n<b>Итого: 240 USD</b>',digest:hash('test')};
     if(cmd.action==='select_reject'&&cmd.confirm===true)return {status:status='rejected'};
     assert.equal(cmd.action,mode);
     assert.equal(cmd.revision,0);
@@ -72,6 +73,12 @@ async function check(browser,mode){
     }else{
       await a.locator('.fs-publish').click();
       await a.locator('.fs-confirm').waitFor();
+      const preview=a.locator('.fs-publication-text');
+      assert.equal(await preview.locator('a').getAttribute('href'),url);
+      const price=preview.locator('.fs-price');
+      assert.equal(await price.textContent(),'240 USD');
+      assert.equal(await price.evaluate(p=>p.getClientRects().length),1);
+      assert.equal(await preview.locator('strong').last().textContent(),'Итого: 240 USD');
     }
     b.once('dialog',dialog=>dialog.accept());
     await b.locator('.fs-reject').click();
@@ -87,6 +94,48 @@ async function check(browser,mode){
     }
     console.log(browser.browserType().name(),mode,'PASS rejected, editor and confirmation closed');
   }finally{await a.close();await b.close();}
+}
+
+async function partialPublication(browser,uncertain){
+  let attempts=0, status='draft', retry_at=new Date(Date.now()+60000).toISOString();
+  const page=await open(browser,375,cmd=>{
+    if(cmd.action==='select_status')return {status,retry_at,next_part:1};
+    if(cmd.action==='select_preview')return {status,retry_at,next_part:1,channel:'@stamboi',
+      text:'Только текст',digest:hash('stable')};
+    assert.equal(cmd.action,'select_publish');
+    assert.equal(cmd.digest,hash('stable'));
+    assert.equal(cmd.confirm,true);
+    if(++attempts===1){
+      if(uncertain){status='uncertain';return {error:'delivery_unconfirmed'};}
+      return {status:status='retryable',retry_at,next_part:1};
+    }
+    assert.equal(cmd.resume,retry_at);
+    return {status:status='published'};
+  });
+  try{
+    await page.locator('.fs-publish').click();
+    await page.locator('.fs-confirm').click();
+    const note=page.locator('.fs-controls .fs-note');
+    await note.filter({hasText:uncertain?'требует проверки':'отклонил часть 2'}).waitFor();
+    if(process.env.SELECT_SCREENSHOTS)await page.screenshot({
+      path:path.join(process.env.SELECT_SCREENSHOTS,browser.browserType().name()+'-'+status+'.png')});
+    if(uncertain){
+      assert.equal(await page.locator('.fs-controls button:visible').count(),0);
+      assert.equal(attempts,1);
+      return;
+    }
+    assert.deepEqual(await page.locator('.fs-controls button:visible').allTextContents(),['Продолжить публикацию']);
+    await page.locator('.fs-publish').click();
+    await note.filter({hasText:'отклонил часть 2'}).waitFor();
+    assert.equal(await page.locator('.fs-confirm:visible').count(),0);
+    retry_at=new Date(Date.now()-10000).toISOString();
+    await page.locator('.fs-publish').click();
+    await note.filter({hasText:'Продолжить с части 2'}).waitFor();
+    assert.equal(attempts,1);
+    await page.locator('.fs-confirm').click();
+    await note.filter({hasText:'Опубликовано'}).waitFor();
+    assert.equal(attempts,2);
+  }finally{await page.close();}
 }
 
 async function retryAfterDisconnect(browser){
@@ -126,6 +175,8 @@ async function retryAfterDisconnect(browser){
     try{
       for(const mode of ['edit','select_publish'])await check(browser,mode);
       await retryAfterDisconnect(browser);
+      for(const uncertain of [false,true])await partialPublication(browser,uncertain);
+      console.log(browser.browserType().name(),'PASS manual resume, early retry denied, uncertain locked');
     }
     finally{await browser.close();}
   }

@@ -153,5 +153,79 @@ assert history == sql(command(1, 'history', 'B'))
 assert json.loads(sql(command(3, 'copy')))['revision'] == 1
 sql(command(1, 'edit'), conflict=True)
 print('PASS permanent binding keeps both sessions, original cards, revisions, rejection and receipts')
-sql(Path('tests/select-permanent.sql').read_text(encoding='utf8'))
+sql(Path('supabase/migrations/20261217152921_select_retry_after.sql').read_text(encoding='utf8'))
+permanent = Path('tests/select-permanent.sql').read_text(encoding='utf8')
+sql(permanent)
 print('PASS registry revocation, offline and stale GCC replies, exact single-use claim, multi-part receipts and disable')
+
+# Reuse the same isolated seed. Commit the first attempt so two real sessions race the resume.
+sql(permanent.split('rollback to delayed;')[0] + 'rollback to delayed; reset role;' + """
+do $$
+declare
+  k text:=lpad('12',32,'0')||'-0'; actor uuid:='9983fe8e-9a69-4ed5-b8ec-f8e056c2f280';
+  spec jsonb:=jsonb_build_object('copy_revision',1,'fingerprint',current_setting('qa.fingerprint'));
+  parts jsonb:=jsonb_build_array(spec||'{"kind":"album","count":10}',spec||'{"kind":"photo","count":1}',
+    spec||'{"kind":"text","count":0}');
+  ids jsonb:='[1,2,3,4,5,6,7,8,9,10]'; d text:=repeat('e',64);
+  a uuid; probe uuid:=current_setting('qa.probe'); due timestamptz;
+begin
+  assert not has_function_privilege('authenticated','public.ms_select_claim(text,text,uuid,jsonb,uuid,timestamptz)','execute');
+  assert not has_function_privilege('anon','public.ms_select_rate_limit(text,uuid,int,int)','execute');
+  assert not has_function_privilege('authenticated','public.ms_select_rate_limit(text,uuid,int,int)','execute');
+  assert not has_function_privilege('grach_moda_publisher','public.ms_select_rate_limit(text,uuid,int,int)','execute');
+  assert not exists(table public.qa_before except select space,source_id,revision,plan,next_part,status,
+    attempt_id,message_ids,error_code,updated_at from public.myspace_editorial_publications);
+  a:=(public.ms_select_claim(k,d,actor,parts,probe)->>'attempt_id')::uuid;
+  assert a is not null;
+  assert public.ms_ep_checkpoint('select',k,a,0,ids)->'message_ids'=ids;
+  assert public.ms_ep_checkpoint('select',k,a,0,'[1]')->>'error'='checkpoint_rejected';
+  assert public.ms_ep_checkpoint('select',k,a,0,'[2,1,3,4,5,6,7,8,9,10]')->>'error'='checkpoint_rejected';
+  assert public.ms_select_rate_limit(k,a,0,60) is null;
+  due:=public.ms_select_rate_limit(k,a,1,60);
+  assert due>clock_timestamp();
+  assert public.ms_select_check(k,d,null)->>'error'='already_claimed';
+  assert public.ms_select_claim(k,d,actor,parts,probe,due)->>'error'='already_claimed';
+  -- Move only the disposable ledger clock. No waiting or production writes.
+  update public.myspace_editorial_publications set select_retry_at=clock_timestamp()-interval '1 second'
+    where source_id=k returning select_retry_at into due;
+  assert public.ms_select_check(k,repeat('b',64),null)->>'error'='already_claimed';
+  assert public.ms_select_claim(k,d,actor,parts,probe,due)->>'error'='select_sources_changed';
+  probe:=(public.ms_select_check(k,d,null)->>'probe')::uuid;
+  update fashion_select.binding set source_ack=probe;
+  assert public.ms_select_claim(k,d,actor,parts,probe)->>'error'='already_claimed';
+  assert public.ms_select_claim(k,d,actor,parts,probe,due+interval '1 second')->>'error'='already_claimed';
+  assert public.ms_select_claim(k,d,actor,jsonb_set(parts,'{0,count}','9'),probe,due)->>'error'='partial_revision_changed';
+  assert public.ms_select_claim(k,d,actor,parts-2,probe,due)->>'error'='partial_revision_changed';
+  update fashion_select.binding set enabled=false;
+  assert public.ms_select_claim(k,d,actor,parts,probe,due)->>'error'='select_sources_changed';
+  update fashion_select.binding set enabled=true,send_check=jsonb_set(send_check,'{deadline}',to_jsonb(now()-interval '1 second'));
+  assert public.ms_select_claim(k,d,actor,parts,probe,due)->>'error'='select_sources_changed';
+  probe:=(public.ms_select_check(k,d,null)->>'probe')::uuid;
+  update fashion_select.binding set source_ack=probe;
+end $$;commit;""")
+key = f'{12:032d}-0'
+probe, at, previous, plan = sql(f"""select source_ack,select_retry_at,attempt_id,
+  (select jsonb_agg(value-array['actor','target','confirmed_at'] order by i)
+    from jsonb_array_elements(plan) with ordinality as x(value,i))
+  from fashion_select.binding,{ledger} where source_id='{key}';""").split('|')
+resume = f"""set role service_role; select public.ms_select_claim('{key}',repeat('e',64),
+    '{owner}','{plan}','{probe}','{at}');"""
+with ThreadPoolExecutor(2) as pool:
+    replies = [json.loads(v) for v in pool.map(sql, [resume, resume])]
+assert sum(r.get('error') == 'already_claimed' for r in replies) == 1, replies
+success = next(r for r in replies if 'attempt_id' in r)
+assert success['next_part'] == 1 and success['message_ids'] == list(range(1, 11))
+token = success['attempt_id']
+assert token != previous
+sql(f"""set role service_role;
+do $$ begin
+  assert public.ms_ep_checkpoint('select','{key}','{previous}',1,'[11]')->>'error'='checkpoint_rejected';
+  assert public.ms_ep_checkpoint('select','{key}','{token}',1,'[11]')->>'status'='publishing';
+  assert public.ms_ep_checkpoint('select','{key}','{token}',1,'[11]')->>'status'='publishing';
+  assert public.ms_ep_checkpoint('select','{key}','{token}',1,'[1]')->>'error'='checkpoint_rejected';
+  assert public.ms_ep_checkpoint('select','{key}','{token}',2,'[12]')->>'status'='published';
+  assert (select message_ids='[1,2,3,4,5,6,7,8,9,10,11,12]' and next_part=3 and select_retry_at is null
+          from {ledger} where source_id='{key}');
+end $$;""")
+assert json.loads(sql(resume))['error'] == 'already_claimed'
+print('PASS 429, lock, expired probe, changed plan, revocation, restart, two concurrent claim sessions, ordered IDs 1..12')

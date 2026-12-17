@@ -1,5 +1,5 @@
 import {permanentAccount,currentCard} from '../myspace-pwa/select-access.mjs';
-import {attachPhotos} from './telegram-photos.mjs';
+import {attachPhotos,productParts,productText} from './telegram-photos.mjs';
 const target='@stamboi';
 export const owner='9983fe8e-9a69-4ed5-b8ec-f8e056c2f280';
 const hex=x=>typeof x==='string' && /^[a-f0-9]{64}$/.test(x);
@@ -44,31 +44,25 @@ async function verifiedPhotos(m,c,collect){
     need(bytes.length===p.bytes && bytes[0]===255 && bytes[1]===216 && bytes[2]===255 &&
       bytes.at(-2)===255 && bytes.at(-1)===217 && digest===p.jpeg_sha256);
     seen.add(digest);
-    frames.push({digest,...(collect?{bytes}:{})});
+    if(!frames.length)frames.push({digest,...(collect?{bytes}:{})});
   }
   return frames;
 }
 
-function telegramParts(text,frames){
-  const parts=[];
-  let remaining=frames.length && text.length<=1024 ? '' : text;
-  while(remaining){
-    let n=remaining.length;
-    if(n>4096){
-      n=remaining.lastIndexOf('\n',4096);
-      if(n<=0)n=remaining.lastIndexOf(' ',4096);
-      if(n<=0)n=/[\uD800-\uDBFF]/.test(remaining[4095])?4095:4096;
-    }
-    const chunk=remaining.slice(0,n).trim();
-    if(chunk)parts.push({kind:'text',text:chunk,frames:[]});
-    remaining=remaining.slice(n).trimStart();
-  }
-  for(let i=0;i<frames.length;i+=10){
-    const group=frames.slice(i,i+10);
-    parts.push({kind:group.length===1?'photo':'album',text:!i && !parts.length?text:'',frames:group});
-  }
-  need(parts.length>0 && parts.length<=64);
-  return parts;
+async function prependCover(products,frames,collect){
+  const cover=products[0].cover;
+  if(cover===undefined)return; // Older immutable groups have no GCC-generated cover.
+  need(products.length>=2 && products.length<=6 && frames.length===products.length &&
+    products.every(m=>m.official?.photos===true) && cover.width===1080 && cover.height===1350 &&
+    JSON.stringify(cover.sources)===JSON.stringify(frames.map(f=>f.digest)) &&
+    Number.isSafeInteger(cover.bytes) && cover.bytes>=100 && cover.bytes<=900000 &&
+    typeof cover.jpeg==='string' && cover.jpeg.length===4*Math.ceil(cover.bytes/3));
+  const bytes=Uint8Array.from(atob(cover.jpeg),ch=>ch.charCodeAt(0));
+  const digest=Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',bytes)),
+    n=>n.toString(16).padStart(2,'0')).join('');
+  need(bytes.length===cover.bytes && bytes[0]===255 && bytes[1]===216 && bytes[2]===255 &&
+    bytes.at(-2)===255 && bytes.at(-1)===217 && digest===cover.jpeg_sha256 && !cover.sources.includes(digest));
+  frames.unshift({digest,...(collect?{bytes}:{})});
 }
 
 async function deliver(part,c,token){
@@ -76,18 +70,23 @@ async function deliver(part,c,token){
   if(part.frames.length){
     const form=new FormData();
     form.set('chat_id',target);
-    method=attachPhotos(form,part.frames.map((p,i)=>({name:'photo'+i+'.jpg',bytes:p.bytes})),part.text);
+    method=attachPhotos(form,part.frames.map((p,i)=>({name:'photo'+i+'.jpg',bytes:p.bytes})),part.text,part.html);
     init={body:form};
   }else{
     method='sendMessage';
     init={headers:{'Content-Type':'application/json'},body:JSON.stringify({
-      chat_id:target,text:part.text,link_preview_options:{is_disabled:true}
+      chat_id:target,text:part.text,...(part.html?{parse_mode:'HTML'}:{}),link_preview_options:{is_disabled:true}
     })};
   }
   const response=await c.telegram('https://api.telegram.org/bot'+token+'/'+method,{
     method:'POST',redirect:'error',signal:AbortSignal.timeout(20000),...init
   });
   const data=await response.json();
+  // Only an explicit Bot API rejection can authorize a later, manual resume.
+  if(response.status===429 && data?.ok===false && data.error_code===429 &&
+    typeof data.description==='string' && data.description.trim() && !('result' in data) &&
+    Number.isSafeInteger(data.parameters?.retry_after) && data.parameters.retry_after>0 &&
+    data.parameters.retry_after<=2147483647)return {retryAfter:data.parameters.retry_after};
   const messages=Array.isArray(data.result)?data.result:[data.result];
   need(response.ok && data.ok===true && messages.length===Math.max(1,part.frames.length) &&
     messages.every(x=>Number.isSafeInteger(x?.message_id) && x.message_id>0));
@@ -113,7 +112,8 @@ async function prepare(b,c,collect){
     need(m.recipient===recipient && m.publication_allowed===false && m.index===index && m.request_id===b.id &&
       hex(m.source_sha256) && hex(m.request_sha256) && f.url===m.url && clean(m.url) &&
       url.protocol==='https:' && !url.username && !url.password && !url.hash && !url.port &&
-      !/(^|\.)lamoda\.ru\.?$/i.test(url.hostname) &&
+      (!/(^|\.)lamoda\.ru\.?$/i.test(url.hostname) ||
+        permanent && m.official?.shop==='lamoda.ru') &&
       currentCard(grant,m) && Number.isSafeInteger(m.observed) && (permanent || m.observed<m.expires) && clean(f.name));
     if(permanent){
       officialProduct(grant,m);
@@ -148,21 +148,25 @@ async function prepare(b,c,collect){
     }
     need(f.kind==='product' && /^[A-Z]{3}$/.test(f.currency) && /^\d+(\.\d+)?$/.test(f.price) &&
       Number(f.price)>0 && (f.currency!=='RUB'||f.price_rub===f.price));
+    if(permanent)need(clean(f.shop) && !/[\r\n]/.test(f.name+f.shop) &&
+      Number.isSafeInteger(Math.round(Number(f.price)*100)) && Math.round(Number(f.price)*100)/100===Number(f.price));
     const s=m.price_source;
     if(s)need(s.kind==='catalog'&&s.live===false&&s.sha256===m.source_sha256&&
         Number.isFinite(s.generated)&&s.generated>0&&s.generated<=m.observed);
+    if(permanent)return;
     const date=new Date((s?.generated??m.observed)*1000).toISOString().slice(0,16).replace('T',' ')+' UTC';
     return [f.name,f.price+' '+f.currency,(s?'По каталогу от ':'Проверено ')+date+
       (s?'. Текущая цена и наличие не проверялись.':''),m.url].join('\n');
   });
-  const text=[title,body,...pieces].join('\n\n');
+  if(permanent)await prependCover(all,frames,collect);
+  const text=permanent ? productText(title,body,all.map(m=>m.facts)) : [title,body,...pieces].join('\n\n');
   need(permanent || text.length<=4096);
-  const parts=telegramParts(text,frames);
+  const parts=permanent ? productParts(text,frames) : [{kind:'text',text,frames:[]}];
   if(permanent){
     const photos=frames.map(p=>p.digest);
     const digest=await c.hash(JSON.stringify([target,b.id,b.index,b.fingerprint,copy.revision,text,
       parts.map(p=>[p.kind,p.text,p.frames.map(f=>f.digest)])]));
-    return {preview:{text,digest,photos,parts:parts.length,channel:target},permanent,parts,products:all};
+    return {preview:{text,format:'HTML',digest,photos,parts:parts.length,channel:target},permanent,parts,products:all};
   }
   const digest=await c.hash(JSON.stringify([target,b.id,b.index,b.fingerprint,copy.revision,text]));
   return {preview:{text,digest,channel:target},permanent,parts};
@@ -205,6 +209,17 @@ async function confirmSources(c,id,digest){
   throw Error('select_gcc_unavailable');
 }
 
+async function publicationState(c,id,digest){
+  const [row]=await c.db('myspace_editorial_publications?space=eq.select&source_id=eq.'+id+
+    '&select=status,error_code,revision,next_part,select_retry_at');
+  if(row?.status==='failed' && row.error_code==='telegram_429' && typeof row.select_retry_at==='string' &&
+    Number.isFinite(Date.parse(row.select_retry_at)) && Number.isInteger(row.next_part) && row.next_part>=0 &&
+    (!digest || row.revision===digest)){
+    return {status:'retryable',retry_at:row.select_retry_at,next_part:row.next_part};
+  }
+  return {status:row?.status??'draft'};
+}
+
 export async function handleSelect(b,c,moderator){
   let claim;
   const id=b.id+'-'+b.index;
@@ -213,8 +228,7 @@ export async function handleSelect(b,c,moderator){
     if(b.action==='select_status'||b.action==='select_reject'){
       await moderationCard(b,c);
       if(b.action==='select_status'){
-        const rows=await c.db('myspace_editorial_publications?space=eq.select&source_id=eq.'+id+'&select=status');
-        return result({status:rows[0]?.status??'draft'});
+        return result(await publicationState(c,id));
       }
       need(b.confirm===true);
       const rejected=await c.rpc('ms_ep_reject',{p_space:'select',p_id:id,p_revision:b.fingerprint,p_private_history:false});
@@ -231,13 +245,16 @@ export async function handleSelect(b,c,moderator){
     };
     approved();
     if(b.action==='select_preview'){
-      const rows=await c.db('myspace_editorial_publications?space=eq.select&source_id=eq.'+id+'&select=status');
-      return result({...preview,status:rows[0]?.status??'draft'});
+      return result({...preview,...await publicationState(c,id,preview.digest)});
     }
     need(b.confirm===true && b.channel===target && b.digest===preview.digest);
     const credentials=await c.credentials();
     need(credentials.token && credentials.channel===target);
     const args={p_id:id,p_revision:b.digest,p_actor:owner};
+    if(b.resume!==undefined){
+      need(permanent && typeof b.resume==='string' && Number.isFinite(Date.parse(b.resume)));
+      args.p_resume=b.resume;
+    }
     if(permanent){
       let confirmation;
       try{confirmation=await confirmSources(c,id,b.digest);}
@@ -260,18 +277,32 @@ export async function handleSelect(b,c,moderator){
     const checked=await prepare(b,c,true);
     need(checked.preview.digest===preview.digest && checked.permanent===permanent);
     approved();
+    const start=reservation.next_part??0, receipts=reservation.message_ids??[];
+    need(Number.isInteger(start) && start>=0 && start<parts.length &&
+      (args.p_resume ? reservation.next_part===start : start===0) && Array.isArray(receipts) &&
+      receipts.length===parts.slice(0,start).reduce((n,p)=>n+Math.max(1,p.frames.length),0) &&
+      receipts.every(id=>Number.isSafeInteger(id) && id>0) && new Set(receipts).size===receipts.length);
     for(const [part,payload] of checked.parts.entries()){
+      if(part<start)continue;
       if(permanent){
         const grant=await c.verify();
         need(permanentAccount(grant) && (await grant.copy(b)).revision===b.revision);
         for(const m of checked.products)officialProduct(grant,m);
       }
       const ids=await deliver(payload,c,credentials.token);
+      if(permanent && ids.retryAfter){
+        const retry=await c.rpc('ms_select_rate_limit',{p_id:id,p_attempt:claim.p_attempt,p_part:part,p_seconds:ids.retryAfter});
+        need(typeof retry==='string' && Number.isFinite(Date.parse(retry)));
+        return result({status:'retryable',retry_at:retry,next_part:part});
+      }
+      need(Array.isArray(ids) && ids.every(id=>!receipts.includes(id)));
+      receipts.push(...ids);
       let stored=false;
       for(let i=0;i<3 && !stored;i++){
         try{
           const saved=await c.rpc('ms_ep_checkpoint',{...claim,p_part:part,p_ids:ids});
-          stored=saved?.ok===true && saved.status===(part+1===parts.length?'published':'publishing');
+          stored=saved?.ok===true && saved.status===(part+1===parts.length?'published':'publishing') &&
+            (!permanent || (saved.next_part===part+1 && JSON.stringify(saved.message_ids)===JSON.stringify(receipts)));
         }catch{ /* Retry only the receipt. */ }
       }
       need(stored);

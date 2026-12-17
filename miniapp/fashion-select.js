@@ -227,21 +227,10 @@
     card.classList.add('fs-editorial');
     if(!group){
       require(!links.length && !('members' in m));
-      await renderPart(card,m,false,blobs);
     }else{
       require(m.facts.kind==='product' && links.length>0 && links.length===m.members.length &&
         new Set([m.url,...links.map(r=>r.url)]).size===links.length+1);
       card.classList.add('fs-selection');
-      const copy=el('div','copy'), list=el('div','pieces');
-      copy.append(el('div','meta','Подборка · '+(links.length+1)));
-      prose(copy,m);
-      card.append(copy,list);
-      const append=async part=>{
-        const item=el('section','piece');
-        await renderPart(item,part,true,blobs);
-        list.append(item);
-      };
-      await append(m);
       for(const [i,link] of links.entries()){
         const ref=m.members[i];
         require(link.index>row.index && ref.index===link.index && ref.url===link.url &&
@@ -251,9 +240,11 @@
           part.request_sha256===m.request_sha256 && (profile.permanent===true || part.expires===m.expires) &&
           !('title' in part || 'body' in part || 'members' in part));
         products.push(part);
-        await append(part);
+        require(!('cover' in part));
       }
     }
+    if(m.facts.kind==='news')await renderNews(card,m,blobs);
+    else await renderProducts(card,products,blobs);
     if(profile.accountScope){
       const address={id,index:row.index,fingerprint:row.fingerprint};
       const {copy}=edits;
@@ -268,9 +259,7 @@
     return {card,expires:limits.length?Math.min(...limits):null};
   }
 
-  async function renderPart(card,m,group,blobs){
-    const f=m.facts, news=f.kind==='news', url=new URL(m.url);
-    const copy=el('div','copy'), gallery=el('div','gallery');
+  async function framesFor(m,gallery,blobs){
     const seen=new Set();
     for(const photo of m.photos){
       const bytes=Uint8Array.from(atob(photo.jpeg), c=>c.charCodeAt(0));
@@ -279,38 +268,106 @@
         photo.width<=photo.original_width && photo.height<=photo.original_height &&
         !seen.has(photo.jpeg_sha256) && await sha(bytes)===photo.jpeg_sha256);
       seen.add(photo.jpeg_sha256);
-      gallery.append(await localImage(bytes,photo,f.name,blobs));
+      if(seen.size===1 || m.facts.kind==='news'){
+        const image=await localImage(bytes,photo,m.facts.name,blobs);
+        image.dataset.digest=photo.jpeg_sha256;
+        gallery.append(image);
+      }
     }
-    if(seen.size)card.append(gallery);
-    const byline=news ? ['Новость',f.source,f.published_at?.slice(0,10).split('-').reverse().join('.')] :
-      ['Товар',f.shop || url.hostname];
-    copy.append(el('div','meta',byline.filter(Boolean).join(' · ')));
-    const source=m.price_source;
-    if(source){
-      require(!news && source.kind==='catalog' && source.live===false && source.sha256===m.source_sha256 &&
-        Number.isFinite(source.generated) && source.generated>0 && source.generated<=m.observed);
-    }
-    const when=new Date((source?.generated ?? m.observed)*1000);
-    copy.append(el('div','facts', (source?'Цена по каталогу от ':'Проверено ')+
-      when.toLocaleString('ru-RU',{timeZone:'UTC',dateStyle:'short',timeStyle:'short'})+' UTC'+
-      (source?'. Текущая цена и наличие не проверялись.':'')));
-    if(group)copy.append(el('h4','product-name',f.name));
-    else prose(copy,m);
-    if(!news){
-      const amount=f.price+' '+(f.currency==='RUB'?'₽':f.currency);
-      const features=[group?null:f.name,f.color,f.material,f.sku && 'Арт. '+f.sku,f.variant_id && 'Вариант '+f.variant_id,
-        f.product_id && 'ID '+f.product_id,f.gtin13 && 'GTIN '+f.gtin13,
-        ...(f.conditional_rub||[]).map(v=>v+' ₽ при условии'),
-        ['OutOfStock','SoldOut','Discontinued'].includes(f.availability) && 'Нет в наличии'];
-      copy.append(el('strong','price',amount),el('div','facts',features.filter(Boolean).join(' · ')));
-    }
-    if(m.media_reason)copy.append(el('div','facts',reasons[m.media_reason]||'Без фотографии'));
-    const link=el('a','source','Открыть источник ↗');
+  }
+
+  function sourceLink(m,label){
+    const link=el('a','source',label);
     link.href=m.url;
     link.rel='noopener noreferrer';
     link.target='_blank';
-    copy.append(link);
+    return link;
+  }
+
+  async function renderNews(card,m,blobs){
+    const f=m.facts, copy=el('div','copy'), gallery=el('div','gallery');
+    require(!m.price_source && !m.cover);
+    await framesFor(m,gallery,blobs);
+    if(m.photos.length)card.append(gallery);
+    const byline=['Новость',f.source,f.published_at?.slice(0,10).split('-').reverse().join('.')];
+    copy.append(el('div','meta',byline.filter(Boolean).join(' · ')));
+    copy.append(el('div','facts','Проверено '+new Date(m.observed*1000)
+      .toLocaleString('ru-RU',{timeZone:'UTC',dateStyle:'short',timeStyle:'short'})+' UTC'));
+    prose(copy,m);
+    if(m.media_reason)copy.append(el('div','facts',reasons[m.media_reason]||'Без фотографии'));
+    copy.append(sourceLink(m,'Открыть источник ↗'));
     card.append(copy);
+  }
+
+  const amount=(cents,code)=>new Intl.NumberFormat('ru-RU',{
+    minimumFractionDigits:cents%100?2:0,maximumFractionDigits:2
+  }).format(cents/100)+' '+(code==='RUB'?'₽':code);
+
+  async function renderProducts(card,products,blobs){
+    const [first]=products, gallery=el('div','gallery'), copy=el('div','copy'), list=el('div','products');
+    const codes=new Set(), details=el('details','provenance');
+    details.append(el('summary','','Данные товаров'));
+    let total=0, priced=true;
+    card.classList.add('fs-products-card');
+    prose(copy,{...first,body:first.body.replace(/\n\nЦены по каталогу \([^\n]+\)\. Текущие цены и наличие не проверялись\.$/u,'')});
+    for(const [index,m] of products.entries()){
+      const f=m.facts, source=m.price_source;
+      if(source)require(source.kind==='catalog' && source.live===false && source.sha256===m.source_sha256 &&
+        Number.isFinite(source.generated) && source.generated>0 && source.generated<=m.observed);
+      await framesFor(m,gallery,blobs);
+      const row=el('div','product-line'), cents=Math.round(Number(f.price)*100);
+      row.append(sourceLink(m,f.name),' — '+(f.shop||new URL(m.url).hostname));
+      codes.add(f.currency);
+      if(Number.isSafeInteger(cents) && cents>0 && cents/100===Number(f.price)){
+        row.append(' — ',el('span','price',amount(cents,f.currency)));
+        total+=cents;
+      }else priced=false;
+      list.append(row);
+      const when=new Date((source?.generated ?? m.observed)*1000);
+      const facts=[(source?'Каталог от ':'Проверено ')+when.toLocaleString('ru-RU',
+        {timeZone:'UTC',dateStyle:'short',timeStyle:'short'})+' UTC',f.color,f.material,
+        f.sku && 'Арт. '+f.sku,f.variant_id && 'Вариант '+f.variant_id,f.product_id && 'ID '+f.product_id,
+        f.gtin13 && 'GTIN '+f.gtin13,...(f.conditional_rub||[]).map(v=>v+' ₽ при условии'),
+        ['OutOfStock','SoldOut','Discontinued'].includes(f.availability) && 'Нет в наличии',
+        m.media_reason && (reasons[m.media_reason]||'Без фотографии')];
+      details.append(el('div','facts',(index+1)+'. '+facts.filter(Boolean).join(' · ')));
+    }
+    const cover=first.cover;
+    if(cover!==undefined){
+      const sources=products.map(p=>p.photos[0]?.jpeg_sha256);
+      require(products.length>=2 && products.length<=6 && sources.every(Boolean) &&
+        JSON.stringify(sources)===JSON.stringify(cover.sources) && cover.width===1080 && cover.height===1350 &&
+        cover.bytes<=900000 && cover.jpeg.length===4*Math.ceil(cover.bytes/3));
+      const bytes=Uint8Array.from(atob(cover.jpeg),ch=>ch.charCodeAt(0));
+      require(bytes.length===cover.bytes && await sha(bytes)===cover.jpeg_sha256);
+      const image=await localImage(bytes,cover,'Подборка целиком',blobs);
+      image.dataset.digest=cover.jpeg_sha256;
+      gallery.prepend(image);
+    }
+    if(priced && codes.size===1 && Number.isSafeInteger(total))
+      list.append(el('strong','total','Итого: '+amount(total,[...codes][0])));
+    if(gallery.childElementCount)card.append(gallery);
+    copy.append(list,details);
+    card.append(copy);
+  }
+
+  function publicationCopy(message,html,products){
+    const parsed=new DOMParser().parseFromString(html,'text/html');
+    let index=0;
+    for(const part of parsed.body.childNodes){
+      if(part.nodeType===3){
+        // Keep a price on one line without altering the approved Telegram text.
+        const chunks=part.textContent.split(/(\b\d{1,3}(?: \d{3})*(?:,\d{2})? (?:₽|[A-Z]{3}\b))/g);
+        chunks.forEach((value,i)=>message.append(i%2?el('span','price',value):value));
+      }
+      else if(part.nodeName==='B')message.append(el('strong','',part.textContent));
+      else{
+        const m=products[index++];
+        require(part.nodeName==='A' && m && part.getAttribute('href')===m.url && part.textContent===m.facts.name);
+        message.append(sourceLink(m,part.textContent));
+      }
+    }
+    require(index===products.length);
   }
 
   // GCC's Select registry and active feed domains. A directory link grants no read or photo rights.
@@ -353,7 +410,7 @@
       titleClass:'ep-editor mp-title fs-edit-title',bodyClass:'ep-editor mp-advice fs-edit-body',wrapClass:'mp-edit'}):null;
     const title=shared?.title??el('input','edit-title'), body=shared?.body??el('textarea','edit-body');
     const canReject=profile.canPublish&&typeof api.moderation==='function';
-    let terminal=false;
+    let terminal=false, retry=null;
     const save=button('save','Сохранить'), cancel=button('cancel','Отмена');
     const approval=el('div','approval'), confirm=button('confirm','Подтвердить публикацию'), back=button('back','Отмена');
     const message=el('p','publication-text');
@@ -367,7 +424,7 @@
     const values=()=>({title:saved.title??m.title,body:saved.body??original});
     fields.append(...(shared?[shared.root]:[title,body]),el('small','hint','Меняйте только авторский текст. Цены, ссылки и характеристики сохраняются отдельно.'),save,cancel);
     const previewImages=el('div','gallery');
-    approval.append(message,previewImages,confirm,back);
+    approval.append(previewImages,message,confirm,back);
     controls.append(edit);
     if(canReject)controls.append(reject);
     if(profile.canPublish && publishable)controls.append(publish);
@@ -376,7 +433,11 @@
     card.append(controls);
     function close(){
       fields.hidden=approval.hidden=true;
-      edit.hidden=publish.hidden=reject.hidden=terminal;
+      edit.hidden=reject.hidden=terminal||!!retry;
+      publish.hidden=terminal;
+      publish.textContent=retry?'Продолжить публикацию':'Опубликовать в Telegram';
+      if(retry&&!terminal)status.textContent='Telegram отклонил часть '+(retry.next_part+1)+
+        '. Продолжить можно с '+new Date(retry.retry_at).toLocaleString('ru-RU')+'.';
       card.removeAttribute('data-editing');
     }
     function render(){
@@ -393,7 +454,7 @@
     close();
     render();
     edit.onclick=()=>{
-      if(edit.disabled||terminal)return;
+      if(edit.disabled||terminal||retry)return;
       card.dataset.editing='true';
       edit.hidden=publish.hidden=reject.hidden=true;
       title.value=values().title;
@@ -403,8 +464,15 @@
       title.focus();
     };
     cancel.onclick=back.onclick=close;
-    function decision(state){
+    function decision(state,info){
       if(state==='draft')return;
+      if(state==='retryable'){
+        require(Number.isFinite(Date.parse(info.retry_at))&&Number.isInteger(info.next_part)&&info.next_part>=0);
+        retry=info;
+        close();
+        confirm.disabled=back.disabled=publish.disabled=false;
+        return;
+      }
       if(['rejected','published','publishing','uncertain','failed'].includes(state)){
         terminal=true;close();
         status.textContent={rejected:'Отклонено',published:'Опубликовано в Telegram',publishing:'Отправка выполняется',uncertain:'Отправка требует проверки',failed:'Публикация требует проверки'}[state];
@@ -414,8 +482,8 @@
       if(!canReject)return false;
       try{
         const reply=await api.moderation({...address,action:'select_status'});
-        require(['draft','rejected','published','publishing','uncertain','failed'].includes(reply.status));
-        decision(reply.status);
+        require(['draft','retryable','rejected','published','publishing','uncertain','failed'].includes(reply.status));
+        decision(reply.status,reply);
         return true;
       }catch{return false;}
     }
@@ -424,12 +492,12 @@
       if(await refreshDecision())edit.disabled=publish.disabled=reject.disabled=terminal;
       else status.textContent='Не удалось проверить статус. Обновите список.';
       reject.onclick=async()=>{
-        if(reject.disabled||terminal||!window.confirm('Отклонить подборку? Она останется в истории, публикация будет закрыта.'))return;
+        if(reject.disabled||terminal||retry||!window.confirm('Отклонить подборку? Она останется в истории, публикация будет закрыта.'))return;
         edit.disabled=publish.disabled=reject.disabled=true;
         try{
           const reply=await api.moderation({...address,action:'select_reject',confirm:true});
           require(reply.status==='rejected');
-          decision(reply.status);
+          decision(reply.status,reply);
         }catch{
           await refreshDecision();
           if(!terminal)status.textContent='Отклонение не подтверждено. Обновите список.';
@@ -437,7 +505,7 @@
       };
     }
     save.onclick=async()=>{
-      if(save.disabled||terminal)return;
+      if(save.disabled||terminal||retry)return;
       const change={title:title.value.trim(),body:body.value.trim()};
       if(!change.title||!change.body||/[\d<>@₽$€]|https?[:/]|www\.|рубл|наличи|артикул|\b(rub|usd|eur)\b/iu.test(change.title+' '+change.body)){
         status.textContent='Заполните заголовок и текст без чисел, цен, артикулов и ссылок.';
@@ -465,7 +533,11 @@
         const preview=await api.publication({...address,action:'select_preview',revision:saved.revision});
         require(preview.channel==='@stamboi'&&/^[a-f0-9]{64}$/.test(preview.digest)&&preview.text);
         status.textContent='';
-        if(preview.status!=='draft'){
+        if(preview.status==='retryable'){
+          decision(preview.status,preview);
+          if(Date.now()<Date.parse(preview.retry_at))return;
+          status.textContent='Продолжить с части '+(preview.next_part+1)+'. Доставленные части повторно не отправятся.';
+        }else if(preview.status!=='draft'||retry){
           decision(preview.status);
           if(!terminal)status.textContent='Проверьте доставку. Повторная отправка закрыта.';
           return;
@@ -473,29 +545,33 @@
         edit.hidden=publish.hidden=reject.hidden=true;
         card.dataset.editing='true';
         approval.hidden=false;
-        const photos=profile.permanent===true ? products.flatMap(p=>p.photos.map(photo=>photo.jpeg_sha256)) : [];
+        const images=card.querySelectorAll(':scope > .fs-gallery img');
+        const photos=profile.permanent===true ? Array.from(images,image=>image.dataset.digest) : [];
         if(profile.permanent===true)require(JSON.stringify(photos)===JSON.stringify(preview.photos));
         previewImages.replaceChildren();
         if(photos.length){
-          const images=card.querySelectorAll('.fs-gallery img');
           require(images.length===photos.length);
           for(const image of images)previewImages.append(image.cloneNode());
         }
         previewImages.hidden=!photos.length;
         message.textContent='Telegram · '+preview.channel+(photos.length?' · фото '+photos.length:' · только текст')+
-          (preview.parts>1?' · сообщений '+preview.parts:'')+'\n\n'+preview.text;
+          (preview.parts>1?' · сообщений '+preview.parts:'')+'\n\n';
+        if(preview.format==='HTML')publicationCopy(message,preview.text,products);
+        else message.append(preview.text);
         confirm.onclick=async()=>{
           if(confirm.disabled||terminal)return;
           confirm.disabled=back.disabled=true;
           try{
             const sent=await api.publication({...address,action:'select_publish',revision:saved.revision,
-              digest:preview.digest,channel:preview.channel,confirm:true});
+              digest:preview.digest,channel:preview.channel,confirm:true,
+              ...(preview.status==='retryable'?{resume:preview.retry_at}:{})});
+            if(sent.status==='retryable'){decision(sent.status,sent);return;}
             require(sent.status==='published');
             decision('published');
             status.textContent='Опубликовано в Telegram · '+preview.channel;
           }catch(error){
-            await refreshDecision();
-            if(terminal)return;
+            const refreshed=await refreshDecision();
+            if(terminal||(refreshed&&retry))return;
             if(error.message==='select_gcc_unavailable'||error.message==='select_sources_changed'){
               close();
               confirm.disabled=back.disabled=false;
@@ -802,7 +878,7 @@
             const label = row.status === 'duplicate' ? 'Повтор строки ' + (row.duplicate_of + 1) :
               reasons[row.reason] || labels[row.status] || 'Статус неизвестен';
             const badge = el('strong', 'badge', label);
-            title.append(el('span', 'number', String(i+1)), el('span', 'url', row.url), badge);
+            title.append(el('span', 'number', String(i+1)), el('span', 'url', row.status==='editorial_confirmed'?'':row.url), badge);
             item.append(title);
             if(row.status==='editorial_confirmed'){
               badge.textContent='Загрузится при просмотре';

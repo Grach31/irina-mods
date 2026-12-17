@@ -155,3 +155,18 @@
   .fs-editorial:has(.fs-controls) { flex-wrap:nowrap; }
   .fs-controls button { margin:4px 0; }
 }
+
+.fs-products-card { display:block; }
+.fs-products-card > .fs-gallery, .fs-approval .fs-gallery { width:100%; gap:10px; margin-bottom:18px; }
+.fs-products-card .fs-gallery img { width:min(80%,320px); height:clamp(235px,36vh,400px); background:var(--surface,#f6f4f0); object-fit:contain; }
+.fs-products-card .fs-gallery img:only-child { width:100%; }
+.fs-products-card > .fs-copy { max-width:68ch; }
+.fs-products-card h3.fs-headline { font-weight:700; margin-bottom:10px; }
+.fs-products { margin:16px 0 12px; }
+.fs-product-line { font-size:15px; line-height:1.55; margin:6px 0; }
+.fs-product-line .fs-price, .fs-publication-text .fs-price { font:inherit; white-space:nowrap; }
+.fs-products-card .fs-source { display:inline; font-size:inherit; color:var(--fs-link); text-decoration:underline; text-underline-offset:3px; padding:0; }
+.fs-total { display:block; margin-top:14px; }
+.fs-provenance { margin-top:15px; font-size:13px; color:var(--fs-sub); }
+.fs-provenance summary { cursor:pointer; padding:5px 0; }
+.fs-provenance .fs-facts { margin-top:8px; }
