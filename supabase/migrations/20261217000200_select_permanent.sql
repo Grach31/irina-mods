@@ -12,6 +12,8 @@ end $$;
 alter table fashion_select.binding
   alter column ends drop not null,
   add column previous_end bigint,
+  add column send_check jsonb,
+  add column source_ack uuid,
   add column sources jsonb not null default '{}' check(jsonb_typeof(sources)='object' and octet_length(sources::text)<=4096),
   add constraint select_explicit_mode check (
     (ends is not null and previous_end is null) or
@@ -39,7 +41,7 @@ alter policy space_input on fashion_select.packet with check (
     and issued>=b.starts and (b.ends is null or issued+ttl<b.ends) and ttl=case when b.editorial then 3600 else 300 end)
 );
 -- Rights are a projection from the existing GCC Publisher, not client declarations.
-grant update(sources) on fashion_select.binding to grach_moda_publisher;
+grant update(sources,source_ack) on fashion_select.binding to grach_moda_publisher;
 create policy publisher_sources on fashion_select.binding for update to grach_moda_publisher
   using (enabled and editorial and ends is null and worker='3f304e3a-fd13-4de8-aefa-5993ee654f18'
          and worker::text=current_setting('request.jwt.claims',true)::jsonb->>'sub'
@@ -126,9 +128,14 @@ begin
   lifetime:=case when b.editorial then 3600 else 300 end;
   prefix:='select-input/'||space_key||'/';
   scope:=encode(sha256(convert_to('["select-profile","'||space_key||'"]','UTF8')),'hex');
-  if action='subject' then v:=to_jsonb(space_key);
+  if action='subject' then
+    v:=to_jsonb(space_key);
+    if side='r' and q->'check_sources'='true' and b.editorial and b.ends is null
+       and b.source_ack is null and (b.send_check->>'deadline')::timestamptz>clock_timestamp() then
+      v:=jsonb_build_object('subject',space_key,'probe',b.send_check->>'probe');
+    end if;
   elsif side='w' and action='sources' and b.editorial and b.ends is null then
-    if (q-array['uid','namespace','node','side','op','sources']='{}'::jsonb
+    if (q-array['uid','namespace','node','side','op','sources','probe']='{}'::jsonb
         and jsonb_typeof(q->'sources')='object' and octet_length((q->'sources')::text)<=4096) is not true
     then raise exception 'select_sources'; end if;
     for item in select jsonb_build_object('shop',key,'grant',value) from jsonb_each(q->'sources') loop
@@ -141,7 +148,12 @@ begin
                and detail->>'expires' ~ '^[0-9]{1,15}$' and (detail->>'expires')::bigint>epoch))) is not true
       then raise exception 'select_sources'; end if;
     end loop;
-    update fashion_select.binding set sources=q->'sources' where worker=b.worker returning sources into strict v;
+    -- An ordinary sync can invalidate a reply, never acknowledge a send.
+    update fashion_select.binding set sources=q->'sources',source_ack=(q->>'probe')::uuid
+      where worker=b.worker and (not (q?'probe') or
+        (source_ack is null and send_check->>'probe'=q->>'probe'
+         and (send_check->>'deadline')::timestamptz>clock_timestamp()))
+      returning sources into strict v;
   elsif side='p' and action in ('put','receipt') then
     if action='put' then
       if (octet_length(original)<=170240 and encode(sha256(convert_to(original,'UTF8')),'hex')=packet_hash)
@@ -395,15 +407,45 @@ begin
   return jsonb_build_object('uid',space_key,'node',b.worker,'namespace','select-private','op',action,'value',v);
 end $$;
 
+-- One outstanding send check for this single-owner binding. A new confirmation always
+-- replaces the previous challenge. Its RPC timeout never limits Select or supplier rights.
+create function public.ms_select_check(p_id text,p_revision text,p_probe uuid) returns jsonb
+language plpgsql security definer set search_path='' as $$
+declare challenge uuid; ack uuid;
+begin
+  if (p_id ~ '^[0-9a-f]{32}-(0|[1-9]|1[0-9])$' and p_revision ~ '^[a-f0-9]{64}$') is not true
+  then raise exception 'select_publication_scope'; end if;
+  if exists(select from public.myspace_editorial_publications where space='select' and source_id=p_id)
+  then return jsonb_build_object('error','already_claimed'); end if;
+  if p_probe is null then
+    challenge:=gen_random_uuid();
+    update fashion_select.binding set source_ack=null,
+      send_check=jsonb_build_object('id',p_id,'digest',p_revision,'probe',challenge,
+                                   'deadline',clock_timestamp()+interval '20 seconds')
+      where worker='3f304e3a-fd13-4de8-aefa-5993ee654f18' and enabled and editorial and ends is null
+        and starts<=extract(epoch from clock_timestamp());
+  else
+    select source_ack,(send_check->>'probe')::uuid into ack,challenge from fashion_select.binding
+      where worker='3f304e3a-fd13-4de8-aefa-5993ee654f18' and enabled and editorial and ends is null
+        and starts<=extract(epoch from clock_timestamp())
+        and send_check->>'id'=p_id and send_check->>'digest'=p_revision and send_check->>'probe'=p_probe::text
+        and (send_check->>'deadline')::timestamptz>clock_timestamp();
+  end if;
+  if not found then return jsonb_build_object('error','unavailable'); end if;
+  return jsonb_build_object('probe',challenge,'confirmed',coalesce(ack=challenge,false));
+end $$;
+revoke all on function public.ms_select_check(text,text,uuid) from public,anon,authenticated,grach_moda_publisher;
+grant execute on function public.ms_select_check(text,text,uuid) to service_role;
+
 -- Same single-use claim and checkpoints as text delivery. Only the server can reserve a plan.
 -- Store part types, counts and commitments, never copy or image bytes.
-create function public.ms_select_claim(p_id text,p_revision text,p_actor uuid,p_parts jsonb) returns jsonb
+create function public.ms_select_claim(p_id text,p_revision text,p_actor uuid,p_parts jsonb,p_probe uuid) returns jsonb
 language plpgsql security invoker set search_path='' as $$
 declare t uuid; part jsonb;
 begin
   if (p_id ~ '^[0-9a-f]{32}-(0|[1-9]|1[0-9])$' and p_revision ~ '^[a-f0-9]{64}$'
       and p_actor='9983fe8e-9a69-4ed5-b8ec-f8e056c2f280'
-      and jsonb_typeof(p_parts)='array' and jsonb_array_length(p_parts) between 1 and 64) is not true
+      and p_probe is not null and jsonb_typeof(p_parts)='array' and jsonb_array_length(p_parts) between 1 and 64) is not true
   then raise exception 'select_publication_scope'; end if;
   for part in select value from jsonb_array_elements(p_parts) loop
     if (part-array['kind','count','copy_revision','fingerprint']='{}'::jsonb
@@ -414,6 +456,8 @@ begin
          or (part->>'kind'='album' and (part->>'count')::int between 2 and 10))) is not true
     then raise exception 'select_publication_plan'; end if;
   end loop;
+  -- The BEFORE trigger consumes this field under the same lock as edits and rejections.
+  p_parts:=jsonb_set(p_parts,'{0,probe}',to_jsonb(p_probe));
   insert into public.myspace_editorial_publications(space,source_id,revision,plan,status)
     values('select',p_id,p_revision,(select jsonb_agg(value||jsonb_build_object(
       'actor',p_actor,'target','@stamboi','confirmed_at',statement_timestamp()) order by i)
@@ -421,9 +465,10 @@ begin
     on conflict(space,source_id) do nothing returning attempt_id into t;
   if t is null then return jsonb_build_object('error','already_claimed'); end if;
   return jsonb_build_object('attempt_id',t);
+exception when sqlstate 'PT409' then return jsonb_build_object('error','select_sources_changed');
 end $$;
-revoke all on function public.ms_select_claim(text,text,uuid,jsonb) from public,anon,authenticated;
-grant execute on function public.ms_select_claim(text,text,uuid,jsonb) to service_role;
+revoke all on function public.ms_select_claim(text,text,uuid,jsonb,uuid) from public,anon,authenticated;
+grant execute on function public.ms_select_claim(text,text,uuid,jsonb,uuid) to service_role;
 
 -- The existing rejection/edit lock also serializes the final revision check.
 create or replace function fashion_select.lock_publication() returns trigger
@@ -431,7 +476,17 @@ language plpgsql security definer set search_path='' as $$
 declare k text:=split_part(new.source_id,'-',1); pos int:=split_part(new.source_id,'-',2)::int;
 begin
   perform pg_advisory_xact_lock(hashtextextended('editorial:select:'||new.source_id,0));
+  if exists(select from public.myspace_editorial_publications where space='select' and source_id=new.source_id)
+  then return null; end if;
   if new.plan->0?'copy_revision' then
+    update fashion_select.binding set send_check=null,source_ack=null
+      where worker='3f304e3a-fd13-4de8-aefa-5993ee654f18' and enabled and editorial and ends is null
+        and starts<=extract(epoch from clock_timestamp())
+        and send_check->>'id'=new.source_id and send_check->>'digest'=new.revision
+        and send_check->>'probe'=source_ack::text and source_ack::text=new.plan#>>'{0,probe}'
+        and (send_check->>'deadline')::timestamptz>clock_timestamp();
+    if not found then raise sqlstate 'PT409' using message='Select confirmation required'; end if;
+    new.plan:=new.plan #- '{0,probe}';
     if current_setting('transaction_isolation')<>'read committed' or not exists(
       select from fashion_select.card c join fashion_select.packet p on c.packet_id=p.id
         join fashion_select.binding b on b.worker=p.worker_id
@@ -445,6 +500,8 @@ begin
         and coalesce((select max(revision) from fashion_select.copy_revision
             where packet_id=k and position_no=pos),0)=(new.plan#>>'{0,copy_revision}')::int)
     then raise sqlstate 'PT409' using message='Select revision conflict'; end if;
+  elsif exists(select from fashion_select.binding where ends is null) then
+    raise sqlstate 'PT409' using message='Select confirmation required';
   end if;
   return new;
 end $$;

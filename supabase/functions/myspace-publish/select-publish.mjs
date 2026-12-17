@@ -183,6 +183,28 @@ async function moderationCard(b,c){
   return m;
 }
 
+// One bounded round trip on the existing Publisher poll. Only the server starts
+// a check. Never accept a probe from the browser or resume a timed-out attempt.
+async function confirmSources(c,id,digest){
+  const signal=AbortSignal.timeout(12000);
+  const check=p_probe=>c.rpc('ms_select_check',{p_id:id,p_revision:digest,p_probe},signal);
+  const pause=c.pause??(ms=>new Promise(resolve=>setTimeout(resolve,ms)));
+  const first=await check(null);
+  if(first?.error==='already_claimed')return first;
+  const probe=first?.probe;
+  need(first?.confirmed===false && typeof probe==='string' &&
+    /^[a-f0-9]{8}-(?:[a-f0-9]{4}-){3}[a-f0-9]{12}$/.test(probe));
+  for(let n=0;n<16 && !signal.aborted;n++){
+    await pause(700);
+    const reply=await check(probe);
+    if(reply?.error==='already_claimed')return reply;
+    need(!signal.aborted && reply?.probe===probe && !reply.error);
+    if(reply.confirmed===true)return {probe};
+    need(reply.confirmed===false);
+  }
+  throw Error('select_gcc_unavailable');
+}
+
 export async function handleSelect(b,c,moderator){
   let claim;
   const id=b.id+'-'+b.index;
@@ -216,9 +238,23 @@ export async function handleSelect(b,c,moderator){
     const credentials=await c.credentials();
     need(credentials.token && credentials.channel===target);
     const args={p_id:id,p_revision:b.digest,p_actor:owner};
-    if(permanent)args.p_parts=parts.map(p=>({kind:p.kind,count:p.frames.length,
-      copy_revision:b.revision,fingerprint:b.fingerprint}));
+    if(permanent){
+      let confirmation;
+      try{confirmation=await confirmSources(c,id,b.digest);}
+      catch{return result({error:'select_gcc_unavailable'},503);}
+      if(confirmation.error)return result({error:'already_claimed'},409);
+      // Re-read the projection after GCC answered. An acknowledgement can carry a revocation.
+      try{
+        const grant=await c.verify();
+        need(permanentAccount(grant) && (await grant.copy(b)).revision===b.revision);
+        for(const m of prepared.products)officialProduct(grant,m);
+      }catch{return result({error:'select_sources_changed'},403);}
+      args.p_probe=confirmation.probe;
+      args.p_parts=parts.map(p=>({kind:p.kind,count:p.frames.length,
+        copy_revision:b.revision,fingerprint:b.fingerprint}));
+    }
     const reservation=await c.rpc('ms_select_claim',args);
+    if(reservation?.error==='select_sources_changed')return result({error:reservation.error},409);
     if(!reservation?.attempt_id)return result({error:'already_claimed'},409);
     claim={p_space:'select',p_id:id,p_attempt:reservation.attempt_id};
     const checked=await prepare(b,c,true);

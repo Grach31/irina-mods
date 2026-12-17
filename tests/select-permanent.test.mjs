@@ -37,11 +37,24 @@ function setup(count=1,change=()=>{}){
   }
   if(cards.length>1)cards[0].members=cards.slice(1).map(m=>({index:m.index,url:m.url,fingerprint:hash(JSON.stringify(m))}));
   const cmd={id,index:0,revision:1,fingerprint:hash(JSON.stringify(cards[0]))};
-  const ctx={hash,verify:async()=>grant,db:async()=>[],posts,checkpoints,
+  const ctx={hash,verify:async()=>grant,db:async()=>[],posts,checkpoints,probes:[],pause:async()=>{},
     approval:()=>assert.fail('manual approvals forbidden'),
     credentials:async()=>({token:'isolated',channel:'@stamboi'}),
     rpc:async(name,params)=>{
+      if(name==='ms_select_check'){
+        if(ctx.claim)return {error:'already_claimed'};
+        if(params.p_probe===null){
+          const probe=crypto.randomUUID();
+          ctx.probes.push(probe);
+          return {probe,confirmed:false};
+        }
+        assert.equal(params.p_probe,ctx.probes.at(-1));
+        if(ctx.disconnected)return {probe:params.p_probe,confirmed:false};
+        ctx.onSync?.();
+        return {probe:ctx.reply??params.p_probe,confirmed:true};
+      }
       if(name==='ms_select_claim'){
+        assert.equal(params.p_probe,ctx.probes.at(-1));
         if(ctx.claim)return {error:'already_claimed'};
         ctx.claim=params;
         ctx.onClaim?.();
@@ -67,6 +80,45 @@ function setup(count=1,change=()=>{}){
     {action:'select_preview'}),...override},ctx,'880098519');
   return {grant,send,cards,ctx,posts,checkpoints};
 }
+
+test('disconnected GCC leaves the draft editable, reconnect requires a new probe, no background send',async()=>{
+  for(const n of [0,1,4]){
+    const {ctx,send,grant}=setup(n);
+    ctx.disconnected=true;
+    const {body}=await send();
+    assert.equal(ctx.probes.length,0);
+    assert.equal((await send(body)).body.error,'select_gcc_unavailable');
+    assert.equal((await send()).body.status,'draft');
+    ctx.disconnected=false;
+    ctx.reply=ctx.probes[0];
+    assert.equal((await send(body,{probe:ctx.reply})).status,503);
+    assert.ok(!ctx.claim && !ctx.failure && !ctx.posts.length && !ctx.checkpoints.length);
+    delete ctx.reply;
+    grant.copy=async()=>({revision:2,title:'Правка',body:'Новый текст.'});
+    assert.equal((await send(body)).status,403);
+    const revised=await send(null,{revision:2});
+    assert.match(revised.body.text,/Правка/);
+    assert.equal((await send(revised.body,{revision:2})).status,200);
+    assert.equal((await send(revised.body,{revision:2})).status,409);
+    assert.equal(new Set(ctx.probes).size,3);
+    assert.equal(ctx.posts.length,revised.body.parts);
+    assert.equal(ctx.checkpoints.length,ctx.posts.length);
+  }
+});
+
+test('an acknowledgement delivering a revocation or concurrent edit cannot claim the preview',async()=>{
+  for(const change of [g=>g.sources={},g=>g.sources[shop].photos=false,g=>g.sources[shop].publication=false,
+    g=>g.sources[shop].review=hash('replacement'),g=>g.copy=async()=>({revision:2})]){
+    const {ctx,send,grant}=setup(4);
+    const {body}=await send();
+    ctx.disconnected=true;
+    assert.equal((await send(body)).status,503);
+    ctx.onSync=()=>change(grant);
+    ctx.disconnected=false;
+    assert.equal((await send(body)).body.error,'select_sources_changed');
+    assert.ok(!ctx.claim && !ctx.failure && !ctx.posts.length && !ctx.checkpoints.length);
+  }
+});
 
 test('official products publish the exact revision and only verified JPEG bytes with no approval secret',async()=>{
   for(const n of [0,1,3,11,60]){

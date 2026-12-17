@@ -501,9 +501,17 @@
             require(sent.status==='published');
             decision('published');
             status.textContent='Опубликовано в Telegram · '+preview.channel;
-          }catch{
+          }catch(error){
             await refreshDecision();
             if(terminal)return;
+            if(error.message==='select_gcc_unavailable'||error.message==='select_sources_changed'){
+              close();
+              confirm.disabled=back.disabled=false;
+              status.textContent=error.message==='select_gcc_unavailable'
+                ?'GCC не подтвердил права. Черновик сохранён. Повторите отправку после восстановления связи.'
+                :'Права или версия карточки изменились. Обновите карточку. Отправки не было.';
+              return;
+            }
             decision('uncertain');
             status.textContent='Доставка не подтверждена. Проверьте журнал публикаций.';
           }

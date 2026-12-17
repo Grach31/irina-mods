@@ -24,9 +24,9 @@ const hex=(bytes:Uint8Array)=>[...bytes].map(b=>b.toString(16).padStart(2,"0")).
 async function hash(v:string){return hex(new Uint8Array(await crypto.subtle.digest("SHA-256",new TextEncoder().encode(v))))}
 const base=Deno.env.get("SUPABASE_URL")||"";
 function secretKey(){let key=Deno.env.get("SUPABASE_SERVICE_ROLE_KEY");if(!key){try{const x=JSON.parse(Deno.env.get("SUPABASE_SECRET_KEYS")||"{}");key=typeof x.default==="string"?x.default:x.default?.api_key}catch{}}if(!key)throw Error("db_key_missing");return key}
-async function db(path:string,method="GET",payload?:unknown){const key=secretKey();const r=await fetch(base+"/rest/v1/"+path,{method,headers:{apikey:key,Authorization:"Bearer "+key,...(payload!==undefined?{"Content-Type":"application/json"}:{}),Prefer:"return=representation"},...(payload!==undefined?{body:JSON.stringify(payload)}:{})});if(!r.ok)throw Error("db_"+r.status);return r.json()}
+async function db(path:string,method="GET",payload?:unknown,signal?:AbortSignal){const key=secretKey();const r=await fetch(base+"/rest/v1/"+path,{method,signal,headers:{apikey:key,Authorization:"Bearer "+key,...(payload!==undefined?{"Content-Type":"application/json"}:{}),Prefer:"return=representation"},...(payload!==undefined?{body:JSON.stringify(payload)}:{})});if(!r.ok)throw Error("db_"+r.status);return r.json()}
 async function moderator(session:string){if(!/^[a-f0-9]{64}$/.test(session))return null;const rows=await db("stambo_pwa_sessions?token_hash=eq."+await hash(session)+"&select=telegram_user_id,expires_at&limit=1");if(rows.length!==1||new Date(rows[0].expires_at).getTime()<=Date.now())return null;const id=String(rows[0].telegram_user_id);if(id==="880098519")return id;const grants=await db("myspace_temporary_moderators?telegram_user_id=eq."+id+"&select=expires_at&limit=1");return grants.length&&new Date(grants[0].expires_at).getTime()>Date.now()?id:null}
-const rpc=(name:string,p:unknown)=>db('rpc/'+name,'POST',p);
+const rpc=(name:string,p:unknown,signal?:AbortSignal)=>db('rpc/'+name,'POST',p,signal);
 const safeError=(e:unknown)=>String((e as Error)?.message||'request_failed');
 async function editorialCredentials(){
  let token=Deno.env.get('MYSPACE_TELEGRAM_BOT_TOKEN')||'',channel=Deno.env.get('MYSPACE_TELEGRAM_CHANNEL_ID')||'';
