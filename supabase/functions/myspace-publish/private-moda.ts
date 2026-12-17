@@ -4,6 +4,7 @@
 // there is no photo-rights gate: the cover and item photos are sent unless the owner
 // chooses the text-only version.
 import {TelegramRejected, telegramRejection, visibleCaption} from './core.ts';
+import {attachPhotos} from './telegram-photos.mjs';
 
 export const PRIVATE_MODA_ID = /^\d{4}-\d{2}-\d{2}-gcc-[a-f0-9]{16,64}$/;
 export const PRIVATE_MODA_ACTIONS = ['private_moda_preview', 'private_moda_publish', 'private_moda_reject'];
@@ -252,10 +253,7 @@ async function publish(b: any, ctx: Context) {
   form.set('chat_id', channel);
   let method: string;
   if (photos.length) {
-    method = 'sendMediaGroup';
-    form.set('media', JSON.stringify(photos.map((photo, i) => ({type: 'photo', media: 'attach://' + photo.name,
-      ...(i === 0 ? {caption: p.text.html, parse_mode: 'HTML'} : {})}))));
-    for (const photo of photos) form.set(photo.name, new Blob([photo.bytes], {type: 'image/jpeg'}), photo.name);
+    method = attachPhotos(form, photos, p.text.html, true);
   } else {
     method = 'sendMessage';
     form.set('text', p.text.html);

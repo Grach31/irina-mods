@@ -1,3 +1,4 @@
+import {permanentAccount,currentCard} from './select-access.mjs';
 const encoder = new TextEncoder();
 const check = (ok, code) => { if (!ok) throw new Error(code); };
 const text = value => typeof value === 'string' && !/[\uD800-\uDFFF]/u.test(value);
@@ -133,8 +134,8 @@ export async function selectRequest(request, headers, verify = null) {
     check(token, 'access');
     const grant = await verify(token);
     const valid = g => g?.access === 'select:own' && typeof g.subject === 'string' &&
-      /^[a-z0-9][a-z0-9_-]{0,63}$/.test(g.subject) && Number.isSafeInteger(g.expires) &&
-      Date.now() < g.expires && typeof g.offline === 'boolean';
+      /^[a-z0-9][a-z0-9_-]{0,63}$/.test(g.subject) && typeof g.offline === 'boolean' &&
+      (permanentAccount(g) || (!g.permanent && Number.isSafeInteger(g.expires) && Date.now()<g.expires));
     check(valid(grant), 'access');
     authorized = true;
     const {subject,offline} = grant;
@@ -144,6 +145,7 @@ export async function selectRequest(request, headers, verify = null) {
       // Keep the installed shared draft key, including any packet awaiting its receipt.
       profile.accountScope=scope;
       profile.until=grant.until;
+      if(permanentAccount(grant))Object.assign(profile,{permanent:true,previousEnd:grant.previousEnd});
       profile.canPublish=grant.owner===true;
     }
     let out = {};
@@ -180,7 +182,7 @@ export async function selectRequest(request, headers, verify = null) {
       const piece=m.version==='select_piece_v4', group=m.version==='select_group_v4';
       check((piece || group || m.version==='select_card_v3') && m.request_id===id && m.index===index && m.recipient===scope &&
         m.publication_allowed===false && m.url===m.facts.url && ['news','product'].includes(m.facts.kind) &&
-        Number.isSafeInteger(m.expires) && Date.now()<m.expires*1000 && m.expires*1000<=grant.expires &&
+        currentCard(grant,m) &&
         m.photos.length<=3 && m.photos.every(p=>p.owner===m.url),'card');
       if(piece || group)check(m.facts.kind==='product' && /^[a-f0-9]{64}$/.test(m.request_sha256),'product');
       if(piece)check(Number.isInteger(m.parent) && m.parent>=0 && m.parent<index &&
@@ -210,7 +212,9 @@ export async function selectRequest(request, headers, verify = null) {
     }
     authorized = false;
     const current = await verify(token);
-    check(valid(current) && current.subject === subject && current.offline === offline && current.account===grant.account && current.until===grant.until, 'access');
+    check(valid(current) && current.subject === subject && current.offline === offline && current.account===grant.account &&
+      current.until===grant.until && current.previousEnd===grant.previousEnd &&
+      (!out.body || currentCard(current,JSON.parse(out.body))), 'access');
     return response({...profile,...out});
   } catch { return response({error:'select_refused'}, authorized ? 409 : 403); }
 }
