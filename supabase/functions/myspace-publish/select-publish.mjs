@@ -82,6 +82,11 @@ async function deliver(part,c,token){
     method:'POST',redirect:'error',signal:AbortSignal.timeout(20000),...init
   });
   const data=await response.json();
+  // Only an explicit Bot API rejection can authorize a later, manual resume.
+  if(response.status===429 && data?.ok===false && data.error_code===429 &&
+    typeof data.description==='string' && data.description.trim() && !('result' in data) &&
+    Number.isSafeInteger(data.parameters?.retry_after) && data.parameters.retry_after>0 &&
+    data.parameters.retry_after<=2147483647)return {retryAfter:data.parameters.retry_after};
   const messages=Array.isArray(data.result)?data.result:[data.result];
   need(response.ok && data.ok===true && messages.length===Math.max(1,part.frames.length) &&
     messages.every(x=>Number.isSafeInteger(x?.message_id) && x.message_id>0));
@@ -204,6 +209,17 @@ async function confirmSources(c,id,digest){
   throw Error('select_gcc_unavailable');
 }
 
+async function publicationState(c,id,digest){
+  const [row]=await c.db('myspace_editorial_publications?space=eq.select&source_id=eq.'+id+
+    '&select=status,error_code,revision,next_part,select_retry_at');
+  if(row?.status==='failed' && row.error_code==='telegram_429' && typeof row.select_retry_at==='string' &&
+    Number.isFinite(Date.parse(row.select_retry_at)) && Number.isInteger(row.next_part) && row.next_part>=0 &&
+    (!digest || row.revision===digest)){
+    return {status:'retryable',retry_at:row.select_retry_at,next_part:row.next_part};
+  }
+  return {status:row?.status??'draft'};
+}
+
 export async function handleSelect(b,c,moderator){
   let claim;
   const id=b.id+'-'+b.index;
@@ -212,8 +228,7 @@ export async function handleSelect(b,c,moderator){
     if(b.action==='select_status'||b.action==='select_reject'){
       await moderationCard(b,c);
       if(b.action==='select_status'){
-        const rows=await c.db('myspace_editorial_publications?space=eq.select&source_id=eq.'+id+'&select=status');
-        return result({status:rows[0]?.status??'draft'});
+        return result(await publicationState(c,id));
       }
       need(b.confirm===true);
       const rejected=await c.rpc('ms_ep_reject',{p_space:'select',p_id:id,p_revision:b.fingerprint,p_private_history:false});
@@ -230,13 +245,16 @@ export async function handleSelect(b,c,moderator){
     };
     approved();
     if(b.action==='select_preview'){
-      const rows=await c.db('myspace_editorial_publications?space=eq.select&source_id=eq.'+id+'&select=status');
-      return result({...preview,status:rows[0]?.status??'draft'});
+      return result({...preview,...await publicationState(c,id,preview.digest)});
     }
     need(b.confirm===true && b.channel===target && b.digest===preview.digest);
     const credentials=await c.credentials();
     need(credentials.token && credentials.channel===target);
     const args={p_id:id,p_revision:b.digest,p_actor:owner};
+    if(b.resume!==undefined){
+      need(permanent && typeof b.resume==='string' && Number.isFinite(Date.parse(b.resume)));
+      args.p_resume=b.resume;
+    }
     if(permanent){
       let confirmation;
       try{confirmation=await confirmSources(c,id,b.digest);}
@@ -259,18 +277,32 @@ export async function handleSelect(b,c,moderator){
     const checked=await prepare(b,c,true);
     need(checked.preview.digest===preview.digest && checked.permanent===permanent);
     approved();
+    const start=reservation.next_part??0, receipts=reservation.message_ids??[];
+    need(Number.isInteger(start) && start>=0 && start<parts.length &&
+      (args.p_resume ? reservation.next_part===start : start===0) && Array.isArray(receipts) &&
+      receipts.length===parts.slice(0,start).reduce((n,p)=>n+Math.max(1,p.frames.length),0) &&
+      receipts.every(id=>Number.isSafeInteger(id) && id>0) && new Set(receipts).size===receipts.length);
     for(const [part,payload] of checked.parts.entries()){
+      if(part<start)continue;
       if(permanent){
         const grant=await c.verify();
         need(permanentAccount(grant) && (await grant.copy(b)).revision===b.revision);
         for(const m of checked.products)officialProduct(grant,m);
       }
       const ids=await deliver(payload,c,credentials.token);
+      if(permanent && ids.retryAfter){
+        const retry=await c.rpc('ms_select_rate_limit',{p_id:id,p_attempt:claim.p_attempt,p_part:part,p_seconds:ids.retryAfter});
+        need(typeof retry==='string' && Number.isFinite(Date.parse(retry)));
+        return result({status:'retryable',retry_at:retry,next_part:part});
+      }
+      need(Array.isArray(ids) && ids.every(id=>!receipts.includes(id)));
+      receipts.push(...ids);
       let stored=false;
       for(let i=0;i<3 && !stored;i++){
         try{
           const saved=await c.rpc('ms_ep_checkpoint',{...claim,p_part:part,p_ids:ids});
-          stored=saved?.ok===true && saved.status===(part+1===parts.length?'published':'publishing');
+          stored=saved?.ok===true && saved.status===(part+1===parts.length?'published':'publishing') &&
+            (!permanent || (saved.next_part===part+1 && JSON.stringify(saved.message_ids)===JSON.stringify(receipts)));
         }catch{ /* Retry only the receipt. */ }
       }
       need(stored);

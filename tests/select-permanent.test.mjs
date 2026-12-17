@@ -1,5 +1,6 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
+import {appendFileSync} from 'node:fs';
 import {createHash} from 'node:crypto';
 import {handleSelect,owner} from '../supabase/functions/myspace-publish/select-publish.mjs';
 import {currentCard,permanentAccount} from '../supabase/functions/myspace-pwa/select-access.mjs';
@@ -68,7 +69,8 @@ function setup(count=1,change=()=>{},cover=false){
       if(name==='ms_ep_checkpoint'){
         if(ctx.lostReceipt)throw Error('timeout');
         checkpoints.push(params);
-        return {ok:true,status:checkpoints.length===ctx.claim.p_parts.length?'published':'publishing'};
+        return {ok:true,next_part:checkpoints.length,message_ids:checkpoints.flatMap(p=>p.p_ids),
+          status:checkpoints.length===ctx.claim.p_parts.length?'published':'publishing'};
       }
       assert.equal(name,'ms_ep_fail');
       ctx.failure=params.p_status;
@@ -77,7 +79,7 @@ function setup(count=1,change=()=>{},cover=false){
       posts.push({endpoint,body:init.body});
       if(ctx.lost)throw Error('timeout');
       const group=endpoint.endsWith('/sendMediaGroup');
-      const result=group?JSON.parse(init.body.get('media')).map((_,i)=>({message_id:i+1})):{message_id:123};
+      const result=group?JSON.parse(init.body.get('media')).map((_,i)=>({message_id:i+1+checkpoints.length*10})):{message_id:123+checkpoints.length};
       return Response.json({ok:true,result});
     }};
   const send=async(preview,override={})=>handleSelect({...cmd,...(preview?
@@ -282,4 +284,140 @@ test('a second album timeout preserves confirmed part zero and never resends it'
   assert.equal(ctx.failure,'uncertain');
   assert.equal((await send(body)).status,409);
   assert.equal(ctx.posts.length,2);
+});
+
+const denial={ok:false,error_code:429,description:'Too Many Requests',parameters:{retry_after:10}};
+function partial(fault){
+  const fixture=setup(33), {ctx}=fixture;
+  const row={status:'draft',message_ids:[],next_part:0};
+  const trace=[], transport=ctx.telegram;
+  let clock=Date.parse('2026-12-17T10:00:00Z'), probe, writes=0, calls=0;
+  ctx.db=async()=>[structuredClone(row)];
+  ctx.telegram=async(endpoint,init)=>{
+    const event={method:endpoint.split('/').pop(),part:row.next_part};
+    trace.push(event);
+    if(++calls===2 && fault){
+      event.fault=true;
+      return fault();
+    }
+    const response=await transport(endpoint,init);
+    const messages=(await response.clone().json()).result;
+    event.ids=[messages].flat().map(x=>x.message_id);
+    return response;
+  };
+  ctx.rpc=async(name,p)=>{
+    const resume=row.status==='failed' && clock>=Date.parse(row.select_retry_at) && p.p_revision===row.revision;
+    if(name==='ms_select_check'){
+      if(row.status!=='draft'&&!resume)return {error:'already_claimed'};
+      if(!p.p_probe){probe=crypto.randomUUID();return {probe,confirmed:false};}
+      return {probe,confirmed:probe===p.p_probe};
+    }
+    if(name==='ms_select_claim'){
+      if(!probe || p.p_probe!==probe || (row.status!=='draft' &&
+        (!resume || p.p_resume!==row.select_retry_at)))return {error:'already_claimed'};
+      if(resume)assert.deepEqual(p.p_parts,row.plan);
+      probe=null;
+      Object.assign(row,{status:'publishing',revision:p.p_revision,attempt_id:crypto.randomUUID(),plan:p.p_parts});
+      return {attempt_id:row.attempt_id,next_part:row.next_part,message_ids:[...row.message_ids]};
+    }
+    assert.equal(p.p_attempt,row.attempt_id);
+    if(name==='ms_select_rate_limit'){
+      assert.equal(p.p_part,row.next_part);
+      assert.equal(p.p_seconds,10);
+      row.status='failed';row.error_code='telegram_429';
+      row.select_retry_at=new Date(clock+1000*p.p_seconds).toISOString();
+      trace.push({part:p.p_part,retry_at:row.select_retry_at,status:row.error_code});
+      return row.select_retry_at;
+    }
+    if(name==='ms_ep_fail'){
+      row.status=p.p_status;
+      return;
+    }
+    assert.equal(name,'ms_ep_checkpoint');
+    const receipt={checkpoint:p.p_part,ids:p.p_ids};
+    trace.push(receipt);
+    if(p.p_part===1 && ctx.lostReceipt)throw Error('receipt unavailable');
+    if(p.p_part===row.next_part){
+      row.message_ids.push(...p.p_ids);
+      row.next_part++;
+      ctx.checkpoints.push(p);
+      if(row.next_part===row.plan.length)row.status='published';
+    }else assert.deepEqual(ctx.checkpoints[p.p_part],p);
+    if(p.p_part===1 && ctx.lostAck && ++writes<3)throw Error('ack lost');
+    return {ok:true,status:row.status,next_part:row.next_part,message_ids:[...row.message_ids]};
+  };
+  return {...fixture,row,advance:()=>{clock+=10000;},trace,methods:()=>trace.filter(e=>e.method).map(e=>e.method),
+    record:scenario=>{
+      if(process.env.SELECT_RETRY_EVIDENCE)appendFileSync(process.env.SELECT_RETRY_EVIDENCE,
+        JSON.stringify({scenario,trace,status:row.status,next_part:row.next_part,ids:row.message_ids})+'\n');
+    }};
+}
+
+test('11 products, explicit rejection, new confirmation, same plan, concurrent resumes skip the album',async()=>{
+  const {send,row,methods,advance,grant,record}=partial(()=>Response.json(denial,{status:429}));
+  const preview=(await send()).body;
+  assert.equal(preview.photos.length,11);
+  const retry=(await send(preview)).body;
+  assert.equal(retry.status,'retryable');
+  assert.equal(retry.next_part,1);
+  assert.equal(row.message_ids.length,10);
+  assert.deepEqual((await send(null,{action:'select_status'})).body,retry);
+  const resume={resume:retry.retry_at};
+  assert.equal((await send(preview,resume)).status,409);
+  advance();
+  const renewed=(await send()).body;
+  assert.equal(renewed.digest,preview.digest);
+  assert.equal(renewed.retry_at,retry.retry_at);
+  assert.equal((await send(renewed)).status,409);
+  assert.equal((await send(renewed,{...resume,confirm:false})).status,403);
+  assert.equal((await send(renewed,{...resume,digest:hash('changed')})).status,403);
+  grant.sources[shop].publication=false;
+  assert.equal((await send(renewed,resume)).status,403);
+  grant.sources[shop].publication=true;
+  assert.deepEqual(methods(),['sendMediaGroup','sendPhoto']);
+  const pair=await Promise.all([send(renewed,resume),send(renewed,resume)]);
+  assert.deepEqual(pair.map(r=>r.status).sort(),[200,409]);
+  assert.equal(row.status,'published');
+  assert.equal(row.message_ids.length,12);
+  assert.equal((await send(renewed,resume)).status,409);
+  assert.deepEqual(methods(),['sendMediaGroup','sendPhoto','sendPhoto','sendMessage']);
+  record('A');
+});
+
+test('unknown after album remains locked, including inconsistent and malformed rate limits',async()=>{
+  for(const [i,fault] of [
+    ()=>{throw Error('timeout');},()=>{throw Error('connection reset');},
+    ()=>new Response('{',{status:429}),()=>Response.json(denial,{status:503}),
+    ()=>Response.json({...denial,error_code:400},{status:429}),
+    ()=>Response.json({...denial,result:{}},{status:429}),
+    ()=>Response.json({...denial,parameters:{}},{status:429}),
+    ()=>Response.json({...denial,parameters:{retry_after:0}},{status:429}),
+    ()=>Response.json({...denial,parameters:{retry_after:'5'}},{status:429}),
+    ()=>Response.json({ok:false},{status:400})
+  ].entries()){
+    const {row,methods,send,advance,record}=partial(fault);
+    const preview=(await send()).body;
+    assert.equal((await send(preview)).status,503);
+    assert.equal(row.status,'uncertain');
+    assert.equal(row.message_ids.length,10);
+    advance();
+    assert.equal((await send(preview,{resume:new Date().toISOString()})).status,409);
+    assert.deepEqual(methods(),['sendMediaGroup','sendPhoto']);
+    if(!i)record('B');
+  }
+});
+
+test('retry only the exact receipt after delivery, lock on unrecoverable loss',async()=>{
+  for(const lost of [false,true]){
+    const {ctx,send,row,methods,trace,record}=partial();
+    ctx.lostAck=!lost;ctx.lostReceipt=lost;
+    const preview=(await send()).body;
+    assert.equal((await send(preview)).status,lost?503:200);
+    assert.equal(row.status,lost?'uncertain':'published');
+    assert.equal((await send(preview)).status,409);
+    assert.deepEqual(methods(),lost?['sendMediaGroup','sendPhoto']:['sendMediaGroup','sendPhoto','sendMessage']);
+    assert.equal(trace.filter(e=>e.checkpoint===1).length,3);
+    assert.equal(row.message_ids.length,lost?10:12);
+    record(lost?'C-lost':'C-ack');
+  }
 });

@@ -410,7 +410,7 @@
       titleClass:'ep-editor mp-title fs-edit-title',bodyClass:'ep-editor mp-advice fs-edit-body',wrapClass:'mp-edit'}):null;
     const title=shared?.title??el('input','edit-title'), body=shared?.body??el('textarea','edit-body');
     const canReject=profile.canPublish&&typeof api.moderation==='function';
-    let terminal=false;
+    let terminal=false, retry=null;
     const save=button('save','Сохранить'), cancel=button('cancel','Отмена');
     const approval=el('div','approval'), confirm=button('confirm','Подтвердить публикацию'), back=button('back','Отмена');
     const message=el('p','publication-text');
@@ -433,7 +433,11 @@
     card.append(controls);
     function close(){
       fields.hidden=approval.hidden=true;
-      edit.hidden=publish.hidden=reject.hidden=terminal;
+      edit.hidden=reject.hidden=terminal||!!retry;
+      publish.hidden=terminal;
+      publish.textContent=retry?'Продолжить публикацию':'Опубликовать в Telegram';
+      if(retry&&!terminal)status.textContent='Telegram отклонил часть '+(retry.next_part+1)+
+        '. Продолжить можно с '+new Date(retry.retry_at).toLocaleString('ru-RU')+'.';
       card.removeAttribute('data-editing');
     }
     function render(){
@@ -450,7 +454,7 @@
     close();
     render();
     edit.onclick=()=>{
-      if(edit.disabled||terminal)return;
+      if(edit.disabled||terminal||retry)return;
       card.dataset.editing='true';
       edit.hidden=publish.hidden=reject.hidden=true;
       title.value=values().title;
@@ -460,8 +464,15 @@
       title.focus();
     };
     cancel.onclick=back.onclick=close;
-    function decision(state){
+    function decision(state,info){
       if(state==='draft')return;
+      if(state==='retryable'){
+        require(Number.isFinite(Date.parse(info.retry_at))&&Number.isInteger(info.next_part)&&info.next_part>=0);
+        retry=info;
+        close();
+        confirm.disabled=back.disabled=publish.disabled=false;
+        return;
+      }
       if(['rejected','published','publishing','uncertain','failed'].includes(state)){
         terminal=true;close();
         status.textContent={rejected:'Отклонено',published:'Опубликовано в Telegram',publishing:'Отправка выполняется',uncertain:'Отправка требует проверки',failed:'Публикация требует проверки'}[state];
@@ -471,8 +482,8 @@
       if(!canReject)return false;
       try{
         const reply=await api.moderation({...address,action:'select_status'});
-        require(['draft','rejected','published','publishing','uncertain','failed'].includes(reply.status));
-        decision(reply.status);
+        require(['draft','retryable','rejected','published','publishing','uncertain','failed'].includes(reply.status));
+        decision(reply.status,reply);
         return true;
       }catch{return false;}
     }
@@ -481,12 +492,12 @@
       if(await refreshDecision())edit.disabled=publish.disabled=reject.disabled=terminal;
       else status.textContent='Не удалось проверить статус. Обновите список.';
       reject.onclick=async()=>{
-        if(reject.disabled||terminal||!window.confirm('Отклонить подборку? Она останется в истории, публикация будет закрыта.'))return;
+        if(reject.disabled||terminal||retry||!window.confirm('Отклонить подборку? Она останется в истории, публикация будет закрыта.'))return;
         edit.disabled=publish.disabled=reject.disabled=true;
         try{
           const reply=await api.moderation({...address,action:'select_reject',confirm:true});
           require(reply.status==='rejected');
-          decision(reply.status);
+          decision(reply.status,reply);
         }catch{
           await refreshDecision();
           if(!terminal)status.textContent='Отклонение не подтверждено. Обновите список.';
@@ -494,7 +505,7 @@
       };
     }
     save.onclick=async()=>{
-      if(save.disabled||terminal)return;
+      if(save.disabled||terminal||retry)return;
       const change={title:title.value.trim(),body:body.value.trim()};
       if(!change.title||!change.body||/[\d<>@₽$€]|https?[:/]|www\.|рубл|наличи|артикул|\b(rub|usd|eur)\b/iu.test(change.title+' '+change.body)){
         status.textContent='Заполните заголовок и текст без чисел, цен, артикулов и ссылок.';
@@ -522,7 +533,11 @@
         const preview=await api.publication({...address,action:'select_preview',revision:saved.revision});
         require(preview.channel==='@stamboi'&&/^[a-f0-9]{64}$/.test(preview.digest)&&preview.text);
         status.textContent='';
-        if(preview.status!=='draft'){
+        if(preview.status==='retryable'){
+          decision(preview.status,preview);
+          if(Date.now()<Date.parse(preview.retry_at))return;
+          status.textContent='Продолжить с части '+(preview.next_part+1)+'. Доставленные части повторно не отправятся.';
+        }else if(preview.status!=='draft'||retry){
           decision(preview.status);
           if(!terminal)status.textContent='Проверьте доставку. Повторная отправка закрыта.';
           return;
@@ -548,13 +563,15 @@
           confirm.disabled=back.disabled=true;
           try{
             const sent=await api.publication({...address,action:'select_publish',revision:saved.revision,
-              digest:preview.digest,channel:preview.channel,confirm:true});
+              digest:preview.digest,channel:preview.channel,confirm:true,
+              ...(preview.status==='retryable'?{resume:preview.retry_at}:{})});
+            if(sent.status==='retryable'){decision(sent.status,sent);return;}
             require(sent.status==='published');
             decision('published');
             status.textContent='Опубликовано в Telegram · '+preview.channel;
           }catch(error){
-            await refreshDecision();
-            if(terminal)return;
+            const refreshed=await refreshDecision();
+            if(terminal||(refreshed&&retry))return;
             if(error.message==='select_gcc_unavailable'||error.message==='select_sources_changed'){
               close();
               confirm.disabled=back.disabled=false;
