@@ -164,7 +164,7 @@
 .fs-products-card h3.fs-headline { font-weight:700; margin-bottom:10px; }
 .fs-products { margin:16px 0 12px; }
 .fs-product-line { font-size:15px; line-height:1.55; margin:6px 0; }
-.fs-product-line .fs-price { font:inherit; white-space:nowrap; }
+.fs-product-line .fs-price, .fs-publication-text .fs-price { font:inherit; white-space:nowrap; }
 .fs-products-card .fs-source { display:inline; font-size:inherit; color:var(--fs-link); text-decoration:underline; text-underline-offset:3px; padding:0; }
 .fs-total { display:block; margin-top:14px; }
 .fs-provenance { margin-top:15px; font-size:13px; color:var(--fs-sub); }

@@ -355,7 +355,11 @@
     const parsed=new DOMParser().parseFromString(html,'text/html');
     let index=0;
     for(const part of parsed.body.childNodes){
-      if(part.nodeType===3)message.append(part.textContent);
+      if(part.nodeType===3){
+        // Keep a price on one line without altering the approved Telegram text.
+        const chunks=part.textContent.split(/(\b\d{1,3}(?: \d{3})*(?:,\d{2})? (?:₽|[A-Z]{3}\b))/g);
+        chunks.forEach((value,i)=>message.append(i%2?el('span','price',value):value));
+      }
       else if(part.nodeName==='B')message.append(el('strong','',part.textContent));
       else{
         const m=products[index++];

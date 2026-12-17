@@ -55,7 +55,8 @@ async function check(browser,mode){
     assert.equal(cmd.id,id);
     assert.equal(cmd.fingerprint,fingerprint);
     if(cmd.action==='select_status')return {status};
-    if(cmd.action==='select_preview')return {status,channel:'@stamboi',text:'Только текст',digest:hash('test')};
+    if(cmd.action==='select_preview')return {status,channel:'@stamboi',format:'HTML',
+      text:'<b>Сумка</b>\n\nЯ бы добавила шарф.\n\n• <a href="'+url+'">Сумка</a> — shop.example — 240 USD\n\n<b>Итого: 240 USD</b>',digest:hash('test')};
     if(cmd.action==='select_reject'&&cmd.confirm===true)return {status:status='rejected'};
     assert.equal(cmd.action,mode);
     assert.equal(cmd.revision,0);
@@ -72,6 +73,12 @@ async function check(browser,mode){
     }else{
       await a.locator('.fs-publish').click();
       await a.locator('.fs-confirm').waitFor();
+      const preview=a.locator('.fs-publication-text');
+      assert.equal(await preview.locator('a').getAttribute('href'),url);
+      const price=preview.locator('.fs-price');
+      assert.equal(await price.textContent(),'240 USD');
+      assert.equal(await price.evaluate(p=>p.getClientRects().length),1);
+      assert.equal(await preview.locator('strong').last().textContent(),'Итого: 240 USD');
     }
     b.once('dialog',dialog=>dialog.accept());
     await b.locator('.fs-reject').click();
